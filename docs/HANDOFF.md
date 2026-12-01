@@ -65,7 +65,7 @@ CFTC-COT/
 export PYTHONPATH=scripts
 python scripts/backfill.py --start-year 2005   # 履歴再構築（全銘柄・Legacy+TFF）
 python scripts/weekly_update.py                # 最新週の取り込み
-python tests/test_parse.py                     # 全テスト（10ブロック・全件合格が正常）
+python tests/test_parse.py                     # 全テスト（14ブロック・全件合格が正常）
                                                # ※CIでも自動実行される
 ```
 
@@ -443,7 +443,7 @@ ZIP取得は `fetch_zip_text()` が `timeout=300, retries=3, backoff=8` で呼�
 
 **Claude Code移行後は git push が使えるため、この制約は解消された（2026-08-09 移行完了）。**
 ただし以下は維持すること:
-- コミット前に `python tests/test_parse.py` **全10ブロック合格**を確認
+- コミット前に `python tests/test_parse.py` **全14ブロック合格**を確認
   （2026-08-09より両ワークフローの先頭でも自動実行されるようになった）
   （あわせて `python -m py_compile scripts/*.py tests/*.py`・§6-2の教訓）
 - パーサ・符号規則の変更時は `backfill-history` を再実行し coverage で検証
@@ -482,11 +482,13 @@ ZIP取得は `fetch_zip_text()` が `timeout=300, retries=3, backoff=8` で呼�
 | 2026-12-01 | 11/24 締め（感謝祭で公表が月曜 11/30 に延びた週）が朝の分析（JST 9:52）に間に合わなかった。予約実行（00:30 UTC）は 01:16 UTC の時点でも未開始 → 手動実行で取り込み（SPEC §11-4） |
 | 2026-12-01 | 火曜系の cron を2本追加・火曜系の回の取りこぼし判定（9日以上・最後の回だけ赤）を追加。予約実行の遅れを実測（SPEC §11-3/11-4） |
 
-現在のテスト構成（`tests/test_parse.py`・**全10ブロック合格が正常**）:
+現在のテスト構成（`tests/test_parse.py`・**全14ブロック合格が正常**）:
 `main()`（Legacy符号規則）/ `test_tff()` / `test_state()` / `test_tff_legacy_bulk_format()` /
 `test_legacy_date_formats()` / `test_merge_preserves_history()` /
 `test_symbols_and_dashboard_in_sync()` / `test_gappy_series_state()` /
-`test_weeks_52_and_change_1w_are_calendar_based()` / `test_min_samples_for_bias()`
+`test_weeks_52_and_change_1w_are_calendar_based()` / `test_min_samples_for_bias()` /
+`test_weekly_move()` / `test_weekly_schedule_kinds()`（cron と RUN_KINDS の食い違い）/
+`test_tuesday_missed_week_check()` / `test_weekly_update_freshness_end_to_end()`
 
 **2026-08-09より両ワークフローの先頭で自動実行される**（従来はローカル実行のみで、
 テストを追加しても実際には誰も回していない状態だった）。
