@@ -38,7 +38,7 @@ FX市況レポート（週次）およびスイング戦略の環境認識材料
 ```
 CFTC-COT/
 ├── .github/workflows/
-│   ├── weekly.yml          # 週次自動更新（cron 2本 + workflow_dispatch）46行
+│   ├── weekly.yml          # 週次自動更新（cron 4本 + workflow_dispatch）
 │   └── backfill.yml        # 履歴再構築（workflow_dispatch のみ）47行
 ├── scripts/
 │   ├── symbols.py          # 銘柄マスタ（145行）
@@ -65,7 +65,7 @@ CFTC-COT/
 export PYTHONPATH=scripts
 python scripts/backfill.py --start-year 2005   # 履歴再構築（全銘柄・Legacy+TFF）
 python scripts/weekly_update.py                # 最新週の取り込み
-python tests/test_parse.py                     # 全テスト（10ブロック・全件合格が正常）
+python tests/test_parse.py                     # 全テスト（14ブロック・全件合格が正常）
                                                # ※CIでも自動実行される
 ```
 
@@ -337,11 +337,16 @@ Legacy は 1,127週のまま。ワークフロー入力の説明が「1986年ま
 
 ### weekly.yml
 ```yaml
-cron: "30 0 * * 6"   # JST土曜 9:30（本命・COT公表後）
-cron: "30 0 * * 2"   # JST火曜 9:30（米祝日順延の回収用）
+cron: "30 0 * * 6"    # JST 土 9:30  通常週の本命
+cron: "37 21 * * 1"   # JST 火 6:37  祝日で公表が月曜(米国)に延びた週の1回目
+cron: "7 23 * * 1"    # JST 火 8:07  同・予備
+cron: "30 0 * * 2"    # JST 火 9:30  同・最後の回収（取りこぼしならここで赤くする）
 workflow_dispatch: {}
 permissions: contents: write
 ```
+火曜系の3本の目的は、朝の分析（平日 JST 9:52）に祝日の週の分を間に合わせること（2026-12-01追加）。
+**cron を変えたら `scripts/weekly_update.py` の `RUN_KINDS` も合わせる**（食い違いは
+`tests/test_parse.py::test_weekly_schedule_kinds` が検出する）。
 Legacy → TFF の順に取得し、変更があった場合のみ `data/` をcommit&push。
 ファイル内の as-of 日付で判定する**冪等設計**のため重複実行しても安全。
 TFF取得が失敗してもLegacy側は影響を受けない（try/exceptで分離済み）。
@@ -367,7 +372,23 @@ python が異常終了するとワークフローの commit ステップが飛�
 鮮度判定は「その週に居たか」ではなく「保存済みデータが14日以上古びていないか」で行う
 （20者未満ルールによる1週の欠席でオオカミ少年にならないため・§3）。
 
+**火曜系の回の取りこぼし判定（2026-12-01追加）**: 最新の締め日が実行日（**UTC の日付**）の
+**9日以上前**なら「先週の火曜締めを取りこぼし」とみなす。**最後の回（火 00:30 UTC）だけ** degraded
+（run を赤く）、途中の2回（月 21:37 / 23:07 UTC）は `::warning` の注釈のみ。土曜の回と手動実行は14日のまま。
+基準が8日でなく9日なのは、火曜が米祝日の週は締め日が月曜にずれ、翌週の火曜の回が正常でも8日になるため
+（2006〜2026で13回・SPEC §11-3）。14日基準だけでは、祝日の週に前々週の締め日（14日前）しか取れていなくても
+「14日を超える」に当たらず、取りこぼしに気づけなかった。
+
 詳細な条件表は `docs/SPEC.md` §11。
+
+### 7-4. ★ 予約実行は予定時刻に始まらない（2026-12-01 実測）
+GitHub の予約実行（schedule）は、予定時刻（00:30 UTC）より **1.4〜9.8時間遅れて**始まる
+（36回の実測・中央値4.8時間・近年は悪化・**JST 9:52 までに始まった回は0回**。SPEC §11-4）。
+したがって **cron の時刻は「その時刻に動く」保証ではない**。「JST 火 9:00 までに2回」という
+火曜系の設計は、新しい時刻（月 21:37 / 23:07 UTC）の遅れが小さい場合にだけ成り立つ。
+**未測定**: 新しい2本の実際の遅れ。マージ後の最初の月曜（UTC）から、各回のログ（health の
+`trigger` 行）か Actions の実行一覧の開始時刻で測れる。遅れが大きいままなら cron だけでは
+朝の分析に間に合わない（代替案は SPEC §11-4）。
 
 ### リトライ
 `http_get(url, timeout=180, retries=3, backoff=5)` に指数バックオフ実装済み。
@@ -422,7 +443,7 @@ ZIP取得は `fetch_zip_text()` が `timeout=300, retries=3, backoff=8` で呼�
 
 **Claude Code移行後は git push が使えるため、この制約は解消された（2026-08-09 移行完了）。**
 ただし以下は維持すること:
-- コミット前に `python tests/test_parse.py` **全10ブロック合格**を確認
+- コミット前に `python tests/test_parse.py` **全14ブロック合格**を確認
   （2026-08-09より両ワークフローの先頭でも自動実行されるようになった）
   （あわせて `python -m py_compile scripts/*.py tests/*.py`・§6-2の教訓）
 - パーサ・符号規則の変更時は `backfill-history` を再実行し coverage で検証
@@ -458,12 +479,16 @@ ZIP取得は `fetch_zip_text()` が `timeout=300, retries=3, backoff=8` で呼�
 | 2026-08-09 | `market_hint` が未使用だったため、契約名の照合をbackfillのhealthに追加 |
 | 2026-08-09 | 照合初回で wti の名称不一致を検出→**データは正常**（建玉189万枚で主要WTI契約と確認）、hintを実名に更新（SPEC §13-3） |
 | 2026-08-09 | **eurjpy の符号規則を所有者が確認・確定**（sign_invert=False で正しい） |
+| 2026-12-01 | 11/24 締め（感謝祭で公表が月曜 11/30 に延びた週）が朝の分析（JST 9:52）に間に合わなかった。予約実行（00:30 UTC）は 01:16 UTC の時点でも未開始 → 手動実行で取り込み（SPEC §11-4） |
+| 2026-12-01 | 火曜系の cron を2本追加・火曜系の回の取りこぼし判定（9日以上・最後の回だけ赤）を追加。予約実行の遅れを実測（SPEC §11-3/11-4） |
 
-現在のテスト構成（`tests/test_parse.py`・**全10ブロック合格が正常**）:
+現在のテスト構成（`tests/test_parse.py`・**全14ブロック合格が正常**）:
 `main()`（Legacy符号規則）/ `test_tff()` / `test_state()` / `test_tff_legacy_bulk_format()` /
 `test_legacy_date_formats()` / `test_merge_preserves_history()` /
 `test_symbols_and_dashboard_in_sync()` / `test_gappy_series_state()` /
-`test_weeks_52_and_change_1w_are_calendar_based()` / `test_min_samples_for_bias()`
+`test_weeks_52_and_change_1w_are_calendar_based()` / `test_min_samples_for_bias()` /
+`test_weekly_move()` / `test_weekly_schedule_kinds()`（cron と RUN_KINDS の食い違い）/
+`test_tuesday_missed_week_check()` / `test_weekly_update_freshness_end_to_end()`
 
 **2026-08-09より両ワークフローの先頭で自動実行される**（従来はローカル実行のみで、
 テストを追加しても実際には誰も回していない状態だった）。

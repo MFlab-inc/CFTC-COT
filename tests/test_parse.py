@@ -57,6 +57,9 @@ def main():
     test_weeks_52_and_change_1w_are_calendar_based()
     test_min_samples_for_bias()
     test_weekly_move()
+    test_weekly_schedule_kinds()
+    test_tuesday_missed_week_check()
+    test_weekly_update_freshness_end_to_end()
     print("ALL TESTS PASSED")
     print("  usdjpy 2026-07-21:", row)
     print("  audusd 2026-07-21:", row2)
@@ -576,6 +579,187 @@ def test_weekly_move():
         shutil.rmtree(tmp, ignore_errors=True)
 
     print("WEEKLY MOVE TESTS PASSED")
+
+
+def test_weekly_schedule_kinds():
+    """weekly.yml の cron と weekly_update.RUN_KINDS が食い違っていないこと。
+
+    鮮度の判定は github.event.schedule（cron文字列）で回を見分ける。cron を変えて RUN_KINDS を
+    直し忘れると、その回は「未登録」として14日基準に落ちる（＝火曜系の取りこぼし判定が無言で
+    効かなくなる）ので、ここで機械的に検出する。あわせて依頼の不変条件を固定する:
+    「JST 火 9:00 までに火曜系の回が2回以上」「最後の回は火 00:30 UTC」。
+    """
+    import re
+    import weekly_update as wu
+
+    path = os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "weekly.yml")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    crons = re.findall(r'^\s*-\s*cron:\s*"([^"]+)"', text, re.M)
+    assert sorted(crons) == sorted(wu.RUN_KINDS), (
+        "weekly.yml の cron と RUN_KINDS が不一致。\n  weekly.yml : %s\n  RUN_KINDS  : %s"
+        % (sorted(crons), sorted(wu.RUN_KINDS)))
+    assert "COT_SCHEDULE: ${{ github.event.schedule }}" in text, \
+        "weekly.yml が COT_SCHEDULE に github.event.schedule を渡していない"
+
+    kinds = {}
+    for cron, kind in wu.RUN_KINDS.items():
+        kinds.setdefault(kind, []).append(cron)
+    assert kinds.get("sat") == ["30 0 * * 6"], kinds
+    assert kinds.get("tue_final") == ["30 0 * * 2"], \
+        "最後の回（run を赤くする回）は 火 00:30 UTC の1本だけのはず: %s" % kinds.get("tue_final")
+    early = kinds.get("tue_early", [])
+    assert len(early) >= 2, "JST 火 9:00 までに動く火曜系の回が2回未満: %s" % early
+    for cron in early:
+        minute, hour, dom, mon, dow = cron.split()
+        assert dow == "1", "途中の回は UTC 月曜（＝JST 火曜の朝）の cron のはず: %s" % cron
+        t = int(hour) * 60 + int(minute)
+        # 下限: 冬時間の公表（月曜 15:30 ET = 20:30 UTC）+15分。上限: 24:00 UTC = JST 火 9:00
+        assert 20 * 60 + 45 <= t < 24 * 60, \
+            "UTC 20:45〜24:00（JST 火 5:45〜9:00）の範囲外: %s" % cron
+    print("WEEKLY SCHEDULE KINDS TESTS PASSED (%d crons)" % len(crons))
+
+
+def test_tuesday_missed_week_check():
+    """火曜系の回の「先週の火曜締めを取れているか」判定（日付を差し替えて確認）。
+
+    依頼の4ケースに加え、判定の根拠になった境界（正常時の最大8日／取りこぼし時13日以上）も固定する。
+    """
+    from datetime import date
+    from weekly_update import missed_week_check, classify_run, TUESDAY_MISSED_DAYS
+
+    def chk(schedule, run_date, latest):
+        return missed_week_check(classify_run(schedule), run_date, latest)[0]
+
+    EARLY1, EARLY2, FINAL, SAT = "37 21 * * 1", "7 23 * * 1", "30 0 * * 2", "30 0 * * 6"
+    # --- 依頼の4ケース ---
+    # UTC 11/30 21:37（途中の回）・最新 11/17 → 13日前 → 警告だけ（赤くしない）
+    assert chk(EARLY1, date(2026, 11, 30), "2026-11-17") == "warning"
+    # UTC 12/1 00:30（最後の回）・最新 11/17 → 14日前 → degraded（赤）
+    assert chk(FINAL, date(2026, 12, 1), "2026-11-17") == "degraded"
+    # UTC 12/1 00:30（最後の回）・最新 11/24 → 7日前 → OK
+    assert chk(FINAL, date(2026, 12, 1), "2026-11-24") == "ok"
+    # 土曜の回・最新が4日前 → 判定対象外（従来の14日基準のまま）
+    assert chk(SAT, date(2026, 11, 21), "2026-11-17") == "n/a"
+
+    # --- 予備の回も途中の回と同じ（警告だけ）---
+    assert chk(EARLY2, date(2026, 11, 30), "2026-11-17") == "warning"
+    assert chk(EARLY2, date(2026, 11, 30), "2026-11-24") == "ok"   # 6日前
+    # --- 祝日でない通常週: 月曜の回は6日・火曜の回は7日 → どれもOK ---
+    assert chk(EARLY1, date(2026, 12, 7), "2026-12-01") == "ok"
+    assert chk(FINAL, date(2026, 12, 8), "2026-12-01") == "ok"
+    # 通常週で金曜の公表を取りこぼした場合（14日前）→ 最後の回は赤
+    assert chk(FINAL, date(2026, 12, 8), "2026-11-24") == "degraded"
+
+    # --- 境界: 正常時の最大は8日、取りこぼしは13日以上 ---
+    assert TUESDAY_MISSED_DAYS == 9
+    # 火曜が米祝日で締め日が月曜にずれた週の翌週（2025-11-10 月曜締め → 実行日 2025-11-18 火）は
+    # 正常でも8日。依頼書の「8日以上」だとここが誤って赤くなる（2006〜2026で13回）
+    assert chk(FINAL, date(2025, 11, 18), "2025-11-10") == "ok"
+    assert chk(FINAL, date(2026, 12, 1), "2026-11-23") == "ok"      # 8日
+    assert chk(FINAL, date(2026, 12, 1), "2026-11-22") == "degraded"  # 9日
+
+    # --- 予約実行が1日以上遅れて水曜以降に動いた回は判定しない（正常でも差が8日を超えるため）---
+    assert chk(FINAL, date(2026, 12, 2), "2026-11-17") == "n/a"
+    # --- 手動実行・未登録のcronは対象外 ---
+    assert chk("", date(2026, 12, 1), "2026-11-17") == "n/a"
+    assert chk("1 2 3 4 5", date(2026, 12, 1), "2026-11-17") == "n/a"
+    assert classify_run("") == "manual" and classify_run("1 2 3 4 5") == "unknown"
+    # --- データが無いとき ---
+    assert chk(FINAL, date(2026, 12, 1), None) == "degraded"
+    assert chk(EARLY1, date(2026, 12, 1), None) == "warning"
+    print("TUESDAY MISSED-WEEK CHECK TESTS PASSED")
+
+
+def test_weekly_update_freshness_end_to_end():
+    """main() を通した確認（日付とcronを差し替え、公式ファイルは固定データに差し替える）。
+
+    degraded（run を赤くする印）が GITHUB_OUTPUT に実際にどう書かれるかまで見る。
+    """
+    import io
+    import shutil
+    import tempfile
+    from contextlib import redirect_stdout
+    from datetime import datetime, timedelta, timezone
+    import cot_common as cc
+    import weekly_update as wu
+    from symbols import SYMBOLS
+
+    def weekly_text(asof):
+        yymmdd = asof[2:4] + asof[5:7] + asof[8:10]
+        return "\n".join('"%s - TEST",%s,%s,%s,CME ,00,000 ,1000,100,50' % (s["label"], yymmdd, asof, s["code"])
+                         for s in SYMBOLS)
+
+    def tff_text(asof):
+        yymmdd = asof[2:4] + asof[5:7] + asof[8:10]
+        return "\n".join('"%s - TEST",%s,%s,%s,CME ,00,000 ,1000,0,0,0,10,20,0,30,40,0,0,0,0' % (s["label"], yymmdd, asof, s["code"])
+                         for s in SYMBOLS if s.get("tff"))
+
+    def run(schedule, now_utc, asof):
+        tmp = tempfile.mkdtemp(prefix="cot-fresh-")
+        saved = (cc.CSV_DIR, cc.DATA_DIR, cc.FEED_JSON, wu.http_get)
+        cc.DATA_DIR = tmp
+        cc.CSV_DIR = os.path.join(tmp, "csv")
+        cc.FEED_JSON = os.path.join(tmp, "cot-feed.json")
+        try:
+            # 履歴は「公式ファイルの1週前まで」（今回の週を取り込めば最新になる）
+            prev = datetime.strptime(asof, "%Y-%m-%d")
+            for s in SYMBOLS:
+                rows = {}
+                for i in range(1, 31):
+                    d = (prev - timedelta(weeks=i)).strftime("%Y-%m-%d")
+                    rows[d] = {"date": d, "all": 1000, "long": 100, "short": -50, "net": 50}
+                cc.write_symbol_csv(s["slug"], rows)
+                if s.get("tff"):
+                    trows = {}
+                    for d in rows:
+                        trows[d] = {"date": d, "all": 1000, "am_long": 10, "am_short": -20, "am_net": -10,
+                                    "lev_long": 30, "lev_short": -40, "lev_net": -10}
+                    cc.write_tff_csv(s["slug"], trows)
+            wu.http_get = lambda url, *a, **k: (
+                (tff_text(asof) if "FinFut" in url else weekly_text(asof)).encode("utf-8"))
+            out_path = os.path.join(tmp, "github_output.txt")
+            env = {"COT_SCHEDULE": schedule, "GITHUB_OUTPUT": out_path}
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = wu.main(now_utc=now_utc, env=env)
+            out = open(out_path, encoding="utf-8").read()
+            return rc, out, buf.getvalue()
+        finally:
+            cc.CSV_DIR, cc.DATA_DIR, cc.FEED_JSON, wu.http_get = saved
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    U = lambda y, m, d, hh, mm: datetime(y, m, d, hh, mm, tzinfo=timezone.utc)
+    EARLY1, FINAL, SAT = "37 21 * * 1", "30 0 * * 2", "30 0 * * 6"
+    cases = [
+        # (名前, cron, 実行時刻UTC, 公式ファイルの最新=取り込み後の最新, 期待 degraded, 期待 注釈(警告) の有無)
+        ("途中の回 UTC 11/30 21:37・最新 11/17", EARLY1, U(2026, 11, 30, 21, 37), "2026-11-17", 0, True),
+        ("最後の回 UTC 12/1 00:30・最新 11/17",  FINAL,  U(2026, 12, 1, 0, 30),   "2026-11-17", 1, False),
+        ("最後の回 UTC 12/1 00:30・最新 11/24",  FINAL,  U(2026, 12, 1, 0, 30),   "2026-11-24", 0, False),
+        ("土曜の回 UTC 11/21 00:30・最新 11/17", SAT,    U(2026, 11, 21, 0, 30),  "2026-11-17", 0, False),
+        ("手動実行 UTC 12/1 01:16・最新 11/17",  "",     U(2026, 12, 1, 1, 16),   "2026-11-17", 0, False),
+    ]
+    print("  --- 結合テスト（main() を通した結果）---")
+    for name, cron, now, asof, want_deg, want_notice in cases:
+        rc, out, log = run(cron, now, asof)
+        deg = int(out.split("degraded=")[1].split()[0])
+        has_notice = "::warning title=COT feed notice" in log
+        trig = [l for l in log.splitlines() if l.startswith("  trigger")][0].strip()
+        chk_line = [l for l in log.splitlines() if l.startswith("  tuesday check")][0].strip()
+        print("  %-34s → exit=%d degraded=%d 注釈=%s" % (name, rc, deg, "あり" if has_notice else "なし"))
+        print("      %s" % trig)
+        print("      %s" % chk_line[:150])
+        assert rc == 0, (name, rc)
+        assert deg == want_deg, "%s: degraded=%d（期待 %d）\n%s" % (name, deg, want_deg, log)
+        assert has_notice == want_notice, "%s: 注釈 %s（期待 %s）" % (name, has_notice, want_notice)
+        if want_deg:
+            assert "先週の火曜締めを取りこぼしている疑い" in out, out
+        else:
+            assert "degraded_reason=\n" in out, out
+    # 未登録のcronは警告だけ・赤にしない（14日基準に落ちる）
+    rc, out, log = run("1 2 3 4 5", U(2026, 12, 1, 0, 30), "2026-11-24")
+    assert "degraded=0" in out and "未登録の schedule" in log
+    print("WEEKLY FRESHNESS END-TO-END TESTS PASSED")
 
 
 if __name__ == "__main__":
