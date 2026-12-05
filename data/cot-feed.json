@@ -2,7 +2,7 @@
  "meta": {
   "schema_version": "1.3",
   "name": "MFLab CFTC COT Feed",
-  "generated_at": "2026-12-01 10:16:32 JST",
+  "generated_at": "2026-12-05 13:45:19 JST",
   "source": {
    "weekly": "https://www.cftc.gov/dea/newcot/deafut.txt",
    "historical": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/HistoricalCompressed/index.htm",
@@ -36,7 +36,7 @@
    "note": "最新週のネットの前週比 ÷ 最新週の総建玉。この%以上（境界を含む）で動きありと判定。対象は usdjpy・eurusd・gbpusd・audusd。usdjpy はネットがUSD/JPY方向に符号変換済みのため、増加＝円売り方向。機械的な参考情報で売買助言ではない"
   },
   "notes": "weekly update from https://www.cftc.gov/dea/newcot/deafut.txt",
-  "report_date_latest": "2026-11-24"
+  "report_date_latest": "2026-12-01"
  },
  "symbols": {
   "usdjpy": {
@@ -46,41 +46,34 @@
    "note": "円先物を USD/JPY 方向に符号変換。net プラス = 投機筋の円ショート優勢",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1143,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1144,
+    "span_weeks": 1144,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 458509,
+    "long": 139988,
+    "short": -230603,
+    "net": -90615
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 477275,
     "long": 132906,
     "short": -272624,
     "net": -139718
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 390361,
-    "long": 142439,
-    "short": -258756,
-    "net": -116317
-   },
    "change_1w": {
-    "all": 86914,
-    "long": -9533,
-    "short": -13868,
-    "net": -23401
+    "all": -18766,
+    "long": 7082,
+    "short": 42021,
+    "net": 49103
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 394859,
-     "long": 148540,
-     "short": -184958,
-     "net": -36418
-    },
     {
      "date": "2025-12-09",
      "all": 465416,
@@ -437,25 +430,32 @@
      "long": 132906,
      "short": -272624,
      "net": -139718
+    },
+    {
+     "date": "2026-12-01",
+     "all": 458509,
+     "long": 139988,
+     "short": -230603,
+     "net": -90615
     }
    ],
    "state": {
-    "percentile_all": 1.0,
+    "percentile_all": 2.6,
     "bias": "extreme",
     "side": "short",
-    "momentum_4w": -38127,
-    "momentum_label": "ショート積み増し"
+    "momentum_4w": 11706,
+    "momentum_label": "ショート縮小"
    },
    "weekly_move": {
-    "date": "2026-11-24",
-    "prev_date": "2026-11-17",
-    "net_change": -23401,
-    "oi": 477275,
-    "net_change_pct_of_oi": -4.9,
+    "date": "2026-12-01",
+    "prev_date": "2026-11-24",
+    "net_change": 49103,
+    "oi": 458509,
+    "net_change_pct_of_oi": 10.71,
     "threshold_pct": 2,
     "currency": "円",
-    "judgment": "円買い方向",
-    "direction": "buy",
+    "judgment": "円売り方向",
+    "direction": "sell",
     "reason": null,
     "rule": "最新週のネットの前週比 ÷ 最新週の総建玉 が +2% 以上なら「円売り方向」、-2% 以下なら「円買い方向」、その間は「目立った動きなし」（境界を含む）。ネットはUSD/JPY方向に符号変換済みのため、増加＝円売り方向、減少＝円買い方向"
    },
@@ -464,14 +464,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2006-06-13",
-     "last_date": "2026-11-24",
-     "weeks": 1068,
-     "span_weeks": 1068,
+     "last_date": "2026-12-01",
+     "weeks": 1069,
+     "span_weeks": 1069,
      "present_ratio": 1.0,
      "max_gap_days": 8,
      "contiguous": true
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 458509,
+     "am_long": 87286,
+     "am_short": -140333,
+     "am_net": -53047,
+     "lev_long": 110692,
+     "lev_short": -85180,
+     "lev_net": 25512
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 477275,
      "am_long": 85376,
@@ -481,26 +491,11 @@
      "lev_short": -97838,
      "lev_net": 7682
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 390361,
-     "am_long": 86489,
-     "am_short": -171170,
-     "am_net": -84681,
-     "lev_long": 116898,
-     "lev_short": -93108,
-     "lev_net": 23790
-    },
     "change_1w": {
-     "am_net": -5865,
-     "lev_net": -16108
+     "am_net": 37499,
+     "lev_net": 17830
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": -71976,
-      "lev_net": 61475
-     },
      {
       "date": "2025-12-09",
       "am_net": -76531,
@@ -755,12 +750,17 @@
       "date": "2026-11-24",
       "am_net": -90546,
       "lev_net": 7682
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": -53047,
+      "lev_net": 25512
      }
     ],
     "state": {
      "alignment": "mixed",
      "levf_zerocross_weeks_ago": null,
-     "lev_percentile_all": 36.7,
+     "lev_percentile_all": 47.6,
      "lev_bias": "neutral"
     }
    }
@@ -772,41 +772,34 @@
    "note": "CMEユーロ円クロスレート先物（1ユーロ=何円建て）。合成値ではなくCFTC公式の単独銘柄。建玉が小さく報告者20者未満の週は除外されるため欠測が多い（在席率約51%・最長61週連続欠測。coverage.present_ratio 参照）",
    "coverage": {
     "first_date": "2017-08-01",
-    "last_date": "2026-11-24",
-    "weeks": 253,
-    "span_weeks": 487,
+    "last_date": "2026-12-01",
+    "weeks": 254,
+    "span_weeks": 488,
     "present_ratio": 0.52,
     "max_gap_days": 434,
     "contiguous": false
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 21975,
+    "long": 3816,
+    "short": -3898,
+    "net": -82
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 22250,
     "long": 4915,
     "short": -3957,
     "net": 958
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 20825,
-    "long": 4483,
-    "short": -3028,
-    "net": 1455
-   },
    "change_1w": {
-    "all": 1425,
-    "long": 432,
-    "short": -929,
-    "net": -497
+    "all": -275,
+    "long": -1099,
+    "short": 59,
+    "net": -1040
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 18192,
-     "long": 5941,
-     "short": -4588,
-     "net": 1353
-    },
     {
      "date": "2025-12-09",
      "all": 20378,
@@ -1156,14 +1149,21 @@
      "long": 4915,
      "short": -3957,
      "net": 958
+    },
+    {
+     "date": "2026-12-01",
+     "all": 21975,
+     "long": 3816,
+     "short": -3898,
+     "net": -82
     }
    ],
    "state": {
-    "percentile_all": 51.8,
+    "percentile_all": 36.6,
     "bias": "neutral",
-    "side": "long",
-    "momentum_4w": -936,
-    "momentum_label": "ロング縮小"
+    "side": "short",
+    "momentum_4w": -1954,
+    "momentum_label": "ショート積み増し"
    },
    "weekly_move": null,
    "tff": {
@@ -1171,14 +1171,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2017-08-01",
-     "last_date": "2026-11-24",
-     "weeks": 255,
-     "span_weeks": 487,
-     "present_ratio": 0.524,
+     "last_date": "2026-12-01",
+     "weeks": 256,
+     "span_weeks": 488,
+     "present_ratio": 0.525,
      "max_gap_days": 434,
      "contiguous": false
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 21975,
+     "am_long": 6200,
+     "am_short": -13075,
+     "am_net": -6875,
+     "lev_long": 1517,
+     "lev_short": -400,
+     "lev_net": 1117
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 22250,
      "am_long": 6118,
@@ -1188,26 +1198,11 @@
      "lev_short": -400,
      "lev_net": 2286
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 20825,
-     "am_long": 6274,
-     "am_short": -13052,
-     "am_net": -6778,
-     "lev_long": 2072,
-     "lev_short": -400,
-     "lev_net": 1672
-    },
     "change_1w": {
-     "am_net": -173,
-     "lev_net": 614
+     "am_net": 76,
+     "lev_net": -1169
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": -5996,
-      "lev_net": 2299
-     },
      {
       "date": "2025-12-09",
       "am_net": -6443,
@@ -1457,12 +1452,17 @@
       "date": "2026-11-24",
       "am_net": -6951,
       "lev_net": 2286
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": -6875,
+      "lev_net": 1117
      }
     ],
     "state": {
      "alignment": "mixed",
      "levf_zerocross_weeks_ago": null,
-     "lev_percentile_all": 61.6,
+     "lev_percentile_all": 42.6,
      "lev_bias": "neutral"
     }
    }
@@ -1474,41 +1474,34 @@
    "note": "",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1143,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1144,
+    "span_weeks": 1144,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 281929,
+    "long": 65930,
+    "short": -101945,
+    "net": -36015
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 258288,
     "long": 66393,
     "short": -103006,
     "net": -36613
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 233499,
-    "long": 70999,
-    "short": -103303,
-    "net": -32304
-   },
    "change_1w": {
-    "all": 24789,
-    "long": -4606,
-    "short": 297,
-    "net": -4309
+    "all": 23641,
+    "long": -463,
+    "short": 1061,
+    "net": 598
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 299768,
-     "long": 52252,
-     "short": -132432,
-     "net": -80180
-    },
     {
      "date": "2025-12-09",
      "all": 332405,
@@ -1865,21 +1858,28 @@
      "long": 66393,
      "short": -103006,
      "net": -36613
+    },
+    {
+     "date": "2026-12-01",
+     "all": 281929,
+     "long": 65930,
+     "short": -101945,
+     "net": -36015
     }
    ],
    "state": {
-    "percentile_all": 25.8,
+    "percentile_all": 26.5,
     "bias": "neutral",
     "side": "short",
-    "momentum_4w": 42801,
+    "momentum_4w": 23806,
     "momentum_label": "ショート縮小"
    },
    "weekly_move": {
-    "date": "2026-11-24",
-    "prev_date": "2026-11-17",
-    "net_change": -4309,
-    "oi": 258288,
-    "net_change_pct_of_oi": -1.67,
+    "date": "2026-12-01",
+    "prev_date": "2026-11-24",
+    "net_change": 598,
+    "oi": 281929,
+    "net_change_pct_of_oi": 0.21,
     "threshold_pct": 2,
     "currency": "ポンド",
     "judgment": "目立った動きなし",
@@ -1892,14 +1892,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2006-06-13",
-     "last_date": "2026-11-24",
-     "weeks": 1068,
-     "span_weeks": 1068,
+     "last_date": "2026-12-01",
+     "weeks": 1069,
+     "span_weeks": 1069,
      "present_ratio": 1.0,
      "max_gap_days": 8,
      "contiguous": true
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 281929,
+     "am_long": 20673,
+     "am_short": -115258,
+     "am_net": -94585,
+     "lev_long": 71057,
+     "lev_short": -50364,
+     "lev_net": 20693
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 258288,
      "am_long": 20447,
@@ -1909,26 +1919,11 @@
      "lev_short": -45907,
      "lev_net": 26908
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 233499,
-     "am_long": 19011,
-     "am_short": -123626,
-     "am_net": -104615,
-     "lev_long": 71766,
-     "lev_short": -42976,
-     "lev_net": 28790
-    },
     "change_1w": {
-     "am_net": 5509,
-     "lev_net": -1882
+     "am_net": 4521,
+     "lev_net": -6215
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": -114553,
-      "lev_net": 4865
-     },
      {
       "date": "2025-12-09",
       "am_net": -105618,
@@ -2183,12 +2178,17 @@
       "date": "2026-11-24",
       "am_net": -99106,
       "lev_net": 26908
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": -94585,
+      "lev_net": 20693
      }
     ],
     "state": {
      "alignment": "mixed",
      "levf_zerocross_weeks_ago": null,
-     "lev_percentile_all": 67.3,
+     "lev_percentile_all": 59.3,
      "lev_bias": "neutral"
     }
    }
@@ -2200,41 +2200,34 @@
    "note": "",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1143,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1144,
+    "span_weeks": 1144,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 914133,
+    "long": 237157,
+    "short": -332251,
+    "net": -95094
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 926089,
     "long": 233159,
     "short": -356063,
     "net": -122904
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 866032,
-    "long": 230074,
-    "short": -372784,
-    "net": -142710
-   },
    "change_1w": {
-    "all": 60057,
-    "long": 3085,
-    "short": 16721,
-    "net": 19806
+    "all": -11956,
+    "long": 3998,
+    "short": 23812,
+    "net": 27810
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 851184,
-     "long": 249672,
-     "short": -141219,
-     "net": 108453
-    },
     {
      "date": "2025-12-09",
      "all": 942794,
@@ -2591,21 +2584,28 @@
      "long": 233159,
      "short": -356063,
      "net": -122904
+    },
+    {
+     "date": "2026-12-01",
+     "all": 914133,
+     "long": 237157,
+     "short": -332251,
+     "net": -95094
     }
    ],
    "state": {
-    "percentile_all": 8.1,
-    "bias": "extreme",
+    "percentile_all": 12.4,
+    "bias": "biased",
     "side": "short",
-    "momentum_4w": 20990,
+    "momentum_4w": 62697,
     "momentum_label": "ショート縮小"
    },
    "weekly_move": {
-    "date": "2026-11-24",
-    "prev_date": "2026-11-17",
-    "net_change": 19806,
-    "oi": 926089,
-    "net_change_pct_of_oi": 2.14,
+    "date": "2026-12-01",
+    "prev_date": "2026-11-24",
+    "net_change": 27810,
+    "oi": 914133,
+    "net_change_pct_of_oi": 3.04,
     "threshold_pct": 2,
     "currency": "ユーロ",
     "judgment": "ユーロ買い方向",
@@ -2618,14 +2618,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2006-06-13",
-     "last_date": "2026-11-24",
-     "weeks": 1068,
-     "span_weeks": 1068,
+     "last_date": "2026-12-01",
+     "weeks": 1069,
+     "span_weeks": 1069,
      "present_ratio": 1.0,
      "max_gap_days": 8,
      "contiguous": true
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 914133,
+     "am_long": 482677,
+     "am_short": -294440,
+     "am_net": 188237,
+     "lev_long": 125459,
+     "lev_short": -188160,
+     "lev_net": -62701
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 926089,
      "am_long": 472947,
@@ -2635,26 +2645,11 @@
      "lev_short": -181495,
      "lev_net": -56223
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 866032,
-     "am_long": 484828,
-     "am_short": -337594,
-     "am_net": 147234,
-     "lev_long": 116493,
-     "lev_short": -193080,
-     "lev_net": -76587
-    },
     "change_1w": {
-     "am_net": 3328,
-     "lev_net": 20364
+     "am_net": 37675,
+     "lev_net": -6478
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": 361753,
-      "lev_net": 19272
-     },
      {
       "date": "2025-12-09",
       "am_net": 373676,
@@ -2909,12 +2904,17 @@
       "date": "2026-11-24",
       "am_net": 150562,
       "lev_net": -56223
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": 188237,
+      "lev_net": -62701
      }
     ],
     "state": {
      "alignment": "mixed",
      "levf_zerocross_weeks_ago": null,
-     "lev_percentile_all": 28.1,
+     "lev_percentile_all": 25.5,
      "lev_bias": "neutral"
     }
    }
@@ -2926,41 +2926,34 @@
    "note": "",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1143,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1144,
+    "span_weeks": 1144,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 492351,
+    "long": 61477,
+    "short": -228858,
+    "net": -167381
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 490923,
     "long": 76529,
     "short": -261357,
     "net": -184828
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 374281,
-    "long": 81148,
-    "short": -263208,
-    "net": -182060
-   },
    "change_1w": {
-    "all": 116642,
-    "long": -4619,
-    "short": 1851,
-    "net": -2768
+    "all": 1428,
+    "long": -15052,
+    "short": 32499,
+    "net": 17447
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 202574,
-     "long": 45868,
-     "short": -129261,
-     "net": -83393
-    },
     {
      "date": "2025-12-09",
      "all": 296662,
@@ -3317,25 +3310,32 @@
      "long": 76529,
      "short": -261357,
      "net": -184828
+    },
+    {
+     "date": "2026-12-01",
+     "all": 492351,
+     "long": 61477,
+     "short": -228858,
+     "net": -167381
     }
    ],
    "state": {
-    "percentile_all": 0.1,
+    "percentile_all": 0.3,
     "bias": "extreme",
     "side": "short",
-    "momentum_4w": -56513,
+    "momentum_4w": -37924,
     "momentum_label": "ショート積み増し"
    },
    "weekly_move": {
-    "date": "2026-11-24",
-    "prev_date": "2026-11-17",
-    "net_change": -2768,
-    "oi": 490923,
-    "net_change_pct_of_oi": -0.56,
+    "date": "2026-12-01",
+    "prev_date": "2026-11-24",
+    "net_change": 17447,
+    "oi": 492351,
+    "net_change_pct_of_oi": 3.54,
     "threshold_pct": 2,
     "currency": "豪ドル",
-    "judgment": "目立った動きなし",
-    "direction": "none",
+    "judgment": "豪ドル買い方向",
+    "direction": "buy",
     "reason": null,
     "rule": "最新週のネットの前週比 ÷ 最新週の総建玉 が +2% 以上なら「豪ドル買い方向」、-2% 以下なら「豪ドル売り方向」、その間は「目立った動きなし」（境界を含む）。ネットの増加＝買い方向、減少＝売り方向"
    },
@@ -3344,14 +3344,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2006-06-13",
-     "last_date": "2026-11-24",
-     "weeks": 1068,
-     "span_weeks": 1068,
+     "last_date": "2026-12-01",
+     "weeks": 1069,
+     "span_weeks": 1069,
      "present_ratio": 1.0,
      "max_gap_days": 8,
      "contiguous": true
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 492351,
+     "am_long": 65637,
+     "am_short": -203197,
+     "am_net": -137560,
+     "lev_long": 61673,
+     "lev_short": -52052,
+     "lev_net": 9621
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 490923,
      "am_long": 67504,
@@ -3361,26 +3371,11 @@
      "lev_short": -39976,
      "lev_net": 35980
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 374281,
-     "am_long": 64999,
-     "am_short": -247724,
-     "am_net": -182725,
-     "lev_long": 80426,
-     "lev_short": -42446,
-     "lev_net": 37980
-    },
     "change_1w": {
-     "am_net": 5444,
-     "lev_net": -2000
+     "am_net": 39721,
+     "lev_net": -26359
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": -68078,
-      "lev_net": -17669
-     },
      {
       "date": "2025-12-09",
       "am_net": -61986,
@@ -3635,12 +3630,17 @@
       "date": "2026-11-24",
       "am_net": -177281,
       "lev_net": 35980
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": -137560,
+      "lev_net": 9621
      }
     ],
     "state": {
      "alignment": "mixed",
      "levf_zerocross_weeks_ago": null,
-     "lev_percentile_all": 71.1,
+     "lev_percentile_all": 47.5,
      "lev_bias": "neutral"
     }
    }
@@ -3652,41 +3652,34 @@
    "note": "Consolidated（大型+E-mini+Micro合算）。導入前の週は欠測になる",
    "coverage": {
     "first_date": "2010-06-15",
-    "last_date": "2026-11-24",
-    "weeks": 859,
-    "span_weeks": 859,
+    "last_date": "2026-12-01",
+    "weeks": 860,
+    "span_weeks": 860,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 2130421,
+    "long": 282034,
+    "short": -305196,
+    "net": -23162
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 2213110,
     "long": 291171,
     "short": -324207,
     "net": -33036
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 2129804,
-    "long": 239185,
-    "short": -320840,
-    "net": -81655
-   },
    "change_1w": {
-    "all": 83306,
-    "long": 51986,
-    "short": -3367,
-    "net": 48619
+    "all": -82689,
+    "long": -9137,
+    "short": 19011,
+    "net": 9874
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 2102168,
-     "long": 222060,
-     "short": -410753,
-     "net": -188693
-    },
     {
      "date": "2025-12-09",
      "all": 2172273,
@@ -4043,13 +4036,20 @@
      "long": 291171,
      "short": -324207,
      "net": -33036
+    },
+    {
+     "date": "2026-12-01",
+     "all": 2130421,
+     "long": 282034,
+     "short": -305196,
+     "net": -23162
     }
    ],
    "state": {
-    "percentile_all": 28.2,
+    "percentile_all": 33.6,
     "bias": "neutral",
     "side": "short",
-    "momentum_4w": 99625,
+    "momentum_4w": 99200,
     "momentum_label": "ショート縮小"
    },
    "weekly_move": null,
@@ -4058,14 +4058,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2010-06-15",
-     "last_date": "2026-11-24",
-     "weeks": 859,
-     "span_weeks": 859,
+     "last_date": "2026-12-01",
+     "weeks": 860,
+     "span_weeks": 860,
      "present_ratio": 1.0,
      "max_gap_days": 8,
      "contiguous": true
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 2130421,
+     "am_long": 1154045,
+     "am_short": -220614,
+     "am_net": 933431,
+     "lev_long": 179418,
+     "lev_short": -411755,
+     "lev_net": -232337
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 2213110,
      "am_long": 1152385,
@@ -4075,26 +4085,11 @@
      "lev_short": -426311,
      "lev_net": -216622
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 2129804,
-     "am_long": 1124836,
-     "am_short": -227288,
-     "am_net": 897548,
-     "lev_long": 195401,
-     "lev_short": -420675,
-     "lev_net": -225274
-    },
     "change_1w": {
-     "am_net": 21255,
-     "lev_net": 8652
+     "am_net": 14628,
+     "lev_net": -15715
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": 943150,
-      "lev_net": -440687
-     },
      {
       "date": "2025-12-09",
       "am_net": 962991,
@@ -4349,12 +4344,17 @@
       "date": "2026-11-24",
       "am_net": 918803,
       "lev_net": -216622
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": 933431,
+      "lev_net": -232337
      }
     ],
     "state": {
      "alignment": "mixed",
      "levf_zerocross_weeks_ago": null,
-     "lev_percentile_all": 20.8,
+     "lev_percentile_all": 20.6,
      "lev_bias": "biased"
     }
    }
@@ -4366,41 +4366,34 @@
    "note": "円建て日経平均先物（CME）",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1126,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1127,
+    "span_weeks": 1144,
     "present_ratio": 0.985,
     "max_gap_days": 63,
     "contiguous": false
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 26293,
+    "long": 6015,
+    "short": -5801,
+    "net": 214
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 27002,
     "long": 4953,
     "short": -4858,
     "net": 95
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 28271,
-    "long": 6213,
-    "short": -3581,
-    "net": 2632
-   },
    "change_1w": {
-    "all": -1269,
-    "long": -1260,
-    "short": -1277,
-    "net": -2537
+    "all": -709,
+    "long": 1062,
+    "short": -943,
+    "net": 119
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 41352,
-     "long": 9986,
-     "short": -2904,
-     "net": 7082
-    },
     {
      "date": "2025-12-09",
      "all": 50808,
@@ -4757,13 +4750,20 @@
      "long": 4953,
      "short": -4858,
      "net": 95
+    },
+    {
+     "date": "2026-12-01",
+     "all": 26293,
+     "long": 6015,
+     "short": -5801,
+     "net": 214
     }
    ],
    "state": {
-    "percentile_all": 15.0,
+    "percentile_all": 15.5,
     "bias": "biased",
     "side": "long",
-    "momentum_4w": -2182,
+    "momentum_4w": -2305,
     "momentum_label": "ロング縮小"
    },
    "weekly_move": null,
@@ -4772,14 +4772,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2006-06-13",
-     "last_date": "2026-11-24",
-     "weeks": 1068,
-     "span_weeks": 1068,
+     "last_date": "2026-12-01",
+     "weeks": 1069,
+     "span_weeks": 1069,
      "present_ratio": 1.0,
      "max_gap_days": 8,
      "contiguous": true
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 26293,
+     "am_long": 6559,
+     "am_short": -233,
+     "am_net": 6326,
+     "lev_long": 4458,
+     "lev_short": -5742,
+     "lev_net": -1284
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 27002,
      "am_long": 6714,
@@ -4789,26 +4799,11 @@
      "lev_short": -4899,
      "lev_net": -1271
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 28271,
-     "am_long": 7235,
-     "am_short": -748,
-     "am_net": 6487,
-     "lev_long": 4078,
-     "lev_short": -3060,
-     "lev_net": 1018
-    },
     "change_1w": {
-     "am_net": -6,
-     "lev_net": -2289
+     "am_net": -155,
+     "lev_net": -13
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": 4927,
-      "lev_net": 5948
-     },
      {
       "date": "2025-12-09",
       "am_net": 3616,
@@ -5063,12 +5058,17 @@
       "date": "2026-11-24",
       "am_net": 6481,
       "lev_net": -1271
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": 6326,
+      "lev_net": -1284
      }
     ],
     "state": {
      "alignment": "divergence_warning",
-     "levf_zerocross_weeks_ago": 0,
-     "lev_percentile_all": 14.6,
+     "levf_zerocross_weeks_ago": 1,
+     "lev_percentile_all": 14.5,
      "lev_bias": "biased"
     }
    }
@@ -5080,41 +5080,34 @@
    "note": "Consolidated。導入前の週は欠測になる",
    "coverage": {
     "first_date": "2010-06-15",
-    "last_date": "2026-11-24",
-    "weeks": 859,
-    "span_weeks": 859,
+    "last_date": "2026-12-01",
+    "weeks": 860,
+    "span_weeks": 860,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 93568,
+    "long": 15046,
+    "short": -10397,
+    "net": 4649
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 88772,
     "long": 14525,
     "short": -6613,
     "net": 7912
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 88296,
-    "long": 15774,
-    "short": -12135,
-    "net": 3639
-   },
    "change_1w": {
-    "all": 476,
-    "long": -1249,
-    "short": 5522,
-    "net": 4273
+    "all": 4796,
+    "long": 521,
+    "short": -3784,
+    "net": -3263
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 82132,
-     "long": 5972,
-     "short": -25721,
-     "net": -19749
-    },
     {
      "date": "2025-12-09",
      "all": 83015,
@@ -5471,13 +5464,20 @@
      "long": 14525,
      "short": -6613,
      "net": 7912
+    },
+    {
+     "date": "2026-12-01",
+     "all": 93568,
+     "long": 15046,
+     "short": -10397,
+     "net": 4649
     }
    ],
    "state": {
-    "percentile_all": 51.3,
+    "percentile_all": 41.9,
     "bias": "neutral",
     "side": "long",
-    "momentum_4w": -1687,
+    "momentum_4w": -7865,
     "momentum_label": "ロング縮小"
    },
    "weekly_move": null,
@@ -5486,14 +5486,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2010-06-15",
-     "last_date": "2026-11-24",
-     "weeks": 859,
-     "span_weeks": 859,
+     "last_date": "2026-12-01",
+     "weeks": 860,
+     "span_weeks": 860,
      "present_ratio": 1.0,
      "max_gap_days": 8,
      "contiguous": true
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 93568,
+     "am_long": 16806,
+     "am_short": -14487,
+     "am_net": 2319,
+     "lev_long": 11294,
+     "lev_short": -9544,
+     "lev_net": 1750
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 88772,
      "am_long": 14275,
@@ -5503,26 +5513,11 @@
      "lev_short": -5691,
      "lev_net": 4451
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 88296,
-     "am_long": 10783,
-     "am_short": -18479,
-     "am_net": -7696,
-     "lev_long": 11607,
-     "lev_short": -8981,
-     "lev_net": 2626
-    },
     "change_1w": {
-     "am_net": 6626,
-     "lev_net": 1825
+     "am_net": 3389,
+     "lev_net": -2701
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": 12990,
-      "lev_net": -23412
-     },
      {
       "date": "2025-12-09",
       "am_net": 13113,
@@ -5777,12 +5772,17 @@
       "date": "2026-11-24",
       "am_net": -1070,
       "lev_net": 4451
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": 2319,
+      "lev_net": 1750
      }
     ],
     "state": {
-     "alignment": "divergence_warning",
-     "levf_zerocross_weeks_ago": 4,
-     "lev_percentile_all": 45.3,
+     "alignment": "aligned",
+     "levf_zerocross_weeks_ago": 5,
+     "lev_percentile_all": 30.7,
      "lev_bias": "neutral"
     }
    }
@@ -5794,41 +5794,34 @@
    "note": "NYMEX WTI原油先物。公式表記は WTI-PHYSICAL（旧 Light Sweet Crude Oil）",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1143,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1144,
+    "span_weeks": 1144,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 1850112,
+    "long": 287747,
+    "short": -246157,
+    "net": 41590
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 1823549,
     "long": 294850,
     "short": -242415,
     "net": 52435
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 1869789,
-    "long": 303469,
-    "short": -240333,
-    "net": 63136
-   },
    "change_1w": {
-    "all": -46240,
-    "long": -8619,
-    "short": -2082,
-    "net": -10701
+    "all": 26563,
+    "long": -7103,
+    "short": -3742,
+    "net": -10845
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 1914667,
-     "long": 269962,
-     "short": -218925,
-     "net": 51037
-    },
     {
      "date": "2025-12-09",
      "all": 1867966,
@@ -6185,13 +6178,20 @@
      "long": 294850,
      "short": -242415,
      "net": 52435
+    },
+    {
+     "date": "2026-12-01",
+     "all": 1850112,
+     "long": 287747,
+     "short": -246157,
+     "net": 41590
     }
    ],
    "state": {
-    "percentile_all": 17.8,
+    "percentile_all": 15.7,
     "bias": "biased",
     "side": "long",
-    "momentum_4w": -21908,
+    "momentum_4w": -38699,
     "momentum_label": "ロング縮小"
    },
    "weekly_move": null,
@@ -6204,41 +6204,34 @@
    "note": "COMEX金先物",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1143,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1144,
+    "span_weeks": 1144,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 349733,
+    "long": 205002,
+    "short": -53764,
+    "net": 151238
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 373563,
     "long": 202707,
     "short": -45358,
     "net": 157349
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 407834,
-    "long": 210051,
-    "short": -43919,
-    "net": 166132
-   },
    "change_1w": {
-    "all": -34271,
-    "long": -7344,
-    "short": -1439,
-    "net": -8783
+    "all": -23830,
+    "long": 2295,
+    "short": -8406,
+    "net": -6111
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 418490,
-     "long": 261331,
-     "short": -43771,
-     "net": 217560
-    },
     {
      "date": "2025-12-09",
      "all": 432569,
@@ -6595,13 +6588,20 @@
      "long": 202707,
      "short": -45358,
      "net": 157349
+    },
+    {
+     "date": "2026-12-01",
+     "all": 349733,
+     "long": 205002,
+     "short": -53764,
+     "net": 151238
     }
    ],
    "state": {
-    "percentile_all": 46.1,
+    "percentile_all": 43.7,
     "bias": "neutral",
     "side": "long",
-    "momentum_4w": -29102,
+    "momentum_4w": -28310,
     "momentum_label": "ロング縮小"
    },
    "weekly_move": null,
@@ -6614,41 +6614,34 @@
    "note": "COMEX銅先物",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1143,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1144,
+    "span_weeks": 1144,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 287487,
+    "long": 63659,
+    "short": -55460,
+    "net": 8199
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 293181,
     "long": 66808,
     "short": -57201,
     "net": 9607
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 314991,
-    "long": 76467,
-    "short": -58690,
-    "net": 17777
-   },
    "change_1w": {
-    "all": -21810,
-    "long": -9659,
-    "short": 1489,
-    "net": -8170
+    "all": -5694,
+    "long": -3149,
+    "short": 1741,
+    "net": -1408
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 242931,
-     "long": 98832,
-     "short": -45419,
-     "net": 53413
-    },
     {
      "date": "2025-12-09",
      "all": 250821,
@@ -7005,13 +6998,20 @@
      "long": 66808,
      "short": -57201,
      "net": 9607
+    },
+    {
+     "date": "2026-12-01",
+     "all": 287487,
+     "long": 63659,
+     "short": -55460,
+     "net": 8199
     }
    ],
    "state": {
-    "percentile_all": 60.2,
+    "percentile_all": 56.8,
     "bias": "neutral",
     "side": "long",
-    "momentum_4w": -38710,
+    "momentum_4w": -29511,
     "momentum_label": "ロング縮小"
    },
    "weekly_move": null,
@@ -7024,41 +7024,34 @@
    "note": "CBOT米10年国債先物",
    "coverage": {
     "first_date": "2005-01-04",
-    "last_date": "2026-11-24",
-    "weeks": 1143,
-    "span_weeks": 1143,
+    "last_date": "2026-12-01",
+    "weeks": 1144,
+    "span_weeks": 1144,
     "present_ratio": 1.0,
     "max_gap_days": 8,
     "contiguous": true
    },
    "latest": {
+    "date": "2026-12-01",
+    "all": 6256437,
+    "long": 790607,
+    "short": -1670653,
+    "net": -880046
+   },
+   "prev": {
     "date": "2026-11-24",
     "all": 6595402,
     "long": 672081,
     "short": -1768663,
     "net": -1096582
    },
-   "prev": {
-    "date": "2026-11-17",
-    "all": 6247430,
-    "long": 677567,
-    "short": -1726466,
-    "net": -1048899
-   },
    "change_1w": {
-    "all": 347972,
-    "long": -5486,
-    "short": -42197,
-    "net": -47683
+    "all": -338965,
+    "long": 118526,
+    "short": 98010,
+    "net": 216536
    },
    "weeks_52": [
-    {
-     "date": "2025-12-02",
-     "all": 5637723,
-     "long": 948511,
-     "short": -1685466,
-     "net": -736955
-    },
     {
      "date": "2025-12-09",
      "all": 5513724,
@@ -7415,14 +7408,21 @@
      "long": 672081,
      "short": -1768663,
      "net": -1096582
+    },
+    {
+     "date": "2026-12-01",
+     "all": 6256437,
+     "long": 790607,
+     "short": -1670653,
+     "net": -880046
     }
    ],
    "state": {
-    "percentile_all": 0.2,
+    "percentile_all": 3.7,
     "bias": "extreme",
     "side": "short",
-    "momentum_4w": -115044,
-    "momentum_label": "ショート積み増し"
+    "momentum_4w": 82313,
+    "momentum_label": "ショート縮小"
    },
    "weekly_move": null,
    "tff": {
@@ -7430,14 +7430,24 @@
     "source_report": "Traders in Financial Futures (Futures Only)",
     "coverage": {
      "first_date": "2006-06-13",
-     "last_date": "2026-11-24",
-     "weeks": 1068,
-     "span_weeks": 1068,
+     "last_date": "2026-12-01",
+     "weeks": 1069,
+     "span_weeks": 1069,
      "present_ratio": 1.0,
      "max_gap_days": 8,
      "contiguous": true
     },
     "latest": {
+     "date": "2026-12-01",
+     "all": 6256437,
+     "am_long": 4025954,
+     "am_short": -778979,
+     "am_net": 3246975,
+     "lev_long": 600018,
+     "lev_short": -3068482,
+     "lev_net": -2468464
+    },
+    "prev": {
      "date": "2026-11-24",
      "all": 6595402,
      "am_long": 4111678,
@@ -7447,26 +7457,11 @@
      "lev_short": -3110381,
      "lev_net": -2566916
     },
-    "prev": {
-     "date": "2026-11-17",
-     "all": 6247430,
-     "am_long": 4019307,
-     "am_short": -748473,
-     "am_net": 3270834,
-     "lev_long": 539725,
-     "lev_short": -3022168,
-     "lev_net": -2482443
-    },
     "change_1w": {
-     "am_net": 62258,
-     "lev_net": -84473
+     "am_net": -86117,
+     "lev_net": 98452
     },
     "weeks_52": [
-     {
-      "date": "2025-12-02",
-      "am_net": 2119086,
-      "lev_net": -2254098
-     },
      {
       "date": "2025-12-09",
       "am_net": 2070630,
@@ -7721,12 +7716,17 @@
       "date": "2026-11-24",
       "am_net": 3333092,
       "lev_net": -2566916
+     },
+     {
+      "date": "2026-12-01",
+      "am_net": 3246975,
+      "lev_net": -2468464
      }
     ],
     "state": {
      "alignment": "mixed",
      "levf_zerocross_weeks_ago": null,
-     "lev_percentile_all": 0.1,
+     "lev_percentile_all": 0.5,
      "lev_bias": "extreme"
     }
    }
