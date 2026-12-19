@@ -24,6 +24,12 @@
   ※ ワークフローは python が異常終了すると commit ステップを飛ばすため、
     中途半端なデータがリポジトリに入らない。
 
+週2回公表（2026-12-16〜）の扱い（docs/SPEC.md §15）:
+  年次ZIPには月曜時点の分（例: 2026-12-14）と水曜時点の分（2026-12-16）が両方入っている。
+  オーナー決定により「水曜時点の分だけ」を使うので、週次更新と同じ判定
+  （release_schedule.filter_intake）で、締め日が水曜でない行（2026-12-14 以降）は取り込まない。
+  2026-12-14 より前の行は従来どおりすべて取り込む。見送った締め日は実行ログに出る。
+
 注意:
   - Consolidated系（13874+ / 12460+）はコード導入前の週が欠測になる。
     実行後に出力される coverage レポートで各銘柄の開始日を確認すること。
@@ -37,6 +43,7 @@ import zipfile
 from datetime import date
 
 from symbols import SYMBOLS, code_map
+from release_schedule import filter_intake
 from cot_common import (
     HISTORY_ZIP_URL, TFF_HIST_COMBINED_URL, TFF_HIST_YEAR_URL,
     http_get, parse_legacy_lines, to_feed_row,
@@ -66,6 +73,12 @@ def fetch_zip_text(url):
 
 def fetch_year_text(year):
     return fetch_zip_text(HISTORY_ZIP_URL.format(year=year))
+
+
+def report_skipped(label, skipped):
+    """取り込まなかった締め日（週2回公表の月曜時点の分など）をログに出す。"""
+    for e in skipped:
+        print("  [%s] %s の行 %d 件を取り込まない: %s" % (label, e["date"], e["rows"], e["reason"]))
 
 
 def main():
@@ -99,6 +112,8 @@ def main():
             continue
         total_bytes += len(text)
         recs = parse_legacy_lines(text, wanted)
+        recs, skipped = filter_intake(recs)
+        report_skipped("legacy %d" % year, skipped)
         n = 0
         for rec in recs:
             sym = cmap[rec["code"]]
@@ -108,7 +123,7 @@ def main():
             names_by_code[rec["code"]] = rec["market_name"]
             n += 1
         print("%d: %s -> %d rows (%d bytes)" % (year, url, n, len(text)))
-        if n == 0:
+        if n == 0 and not skipped:
             # 取得は成功したのにマッチ0件 = パーサ側の異常（§6-1と同じ症状）
             failures.append(("legacy", url, "fetched OK but matched 0 rows"))
             print("WARN %d: fetched OK but matched 0 target rows - parser issue?" % year)
@@ -137,6 +152,8 @@ def main():
             continue
         total_bytes += len(text)
         recs = parse_tff_lines(text, tff_codes)
+        recs, skipped = filter_intake(recs)
+        report_skipped("tff %s" % url.rsplit("/", 1)[-1], skipped)
         n = 0
         for rec in recs:
             sym = tff_by_code.get(rec["code"])
@@ -145,7 +162,7 @@ def main():
             tff_rows[sym["slug"]][rec["date"]] = to_tff_row(rec, sym["sign_invert"])
             n += 1
         print("tff: %s -> %d rows (%d bytes)" % (url, n, len(text)))
-        if n == 0:
+        if n == 0 and not skipped:
             failures.append(("tff", url, "fetched OK but matched 0 rows"))
             print("WARN tff: fetched OK but matched 0 target rows - parser issue? (%s)" % url)
 

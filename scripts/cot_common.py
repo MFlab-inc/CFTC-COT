@@ -13,7 +13,8 @@
   NC Long + NC Spreading + Commercial Long = Total Long が成立することを確認。
 
 出力スキーマ（既存スプレッドシート「CFTC」-data 互換）:
-  date  : 火曜締め日 YYYY-MM-DD
+  date  : 締め日 YYYY-MM-DD（〜2026-12-08 は火曜締め。週2回公表になった 2026-12-16 以降は
+          金曜公表の「水曜時点」の分だけ。月曜時点の分は収録しない。docs/SPEC.md §15）
   all   : 総建玉（Open Interest, 全区分合計）
   long  : 非商業ポジション（符号規則は symbols.py 参照）
   short : 非商業ポジション（負値で記録）
@@ -30,6 +31,8 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+
+from release_schedule import gap_explained_by_schedule, classify_asof, USE
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 CSV_DIR = os.path.join(DATA_DIR, "csv")
@@ -184,6 +187,16 @@ def read_symbol_csv(slug):
     return rows
 
 
+def usable_rows(rows):
+    """取り込み対象の締め日（release_schedule.classify_asof が USE）の行だけにする。
+
+    週2回公表の時代（2026-12-14〜）の月曜などの行は、取り込み側が入れないので通常は1行も除かれない。
+    手編集や古い処理でCSVに紛れ込んでも、フィード（latest / prev / weekly_move / coverage）には
+    使わない多層防御。CSV そのものは書き換えない（既存の行は常に保持する決まり）。
+    """
+    return {d: r for d, r in rows.items() if classify_asof(d)[0] == USE}
+
+
 def write_symbol_csv(slug, rows_by_date):
     os.makedirs(CSV_DIR, exist_ok=True)
     path = csv_path(slug)
@@ -241,6 +254,9 @@ def change_vs_prev(latest, prev, keys):
 #   円売り方向、減少＝円買い方向（注意：円は逆向き）。
 #   判定は丸め前の厳密な比（整数どうしの比較）で行う。表示用の割合は小数第2位に丸めるため、例えば 1.996% は
 #   2.00 と表示されても「目立った動きなし」になる。
+#   週2回公表（2026-12-16〜）: 行は金曜公表の「水曜時点」の分だけ（月曜時点の分は取り込まない。
+#   release_schedule.classify_asof）なので、prev は前の週の水曜。切替の1回目（2026-12-16）だけ前の行が
+#   火曜締めの 2026-12-08（8日差。10日以内なので比較できる）。前の週の行が無ければ「判定できません」。
 # ============================================================
 
 WEEKLY_MOVE_THRESHOLD_PCT = 2
@@ -311,8 +327,13 @@ def coverage_block(dates):
                 "max_gap_days": None, "contiguous": None}
     span = int(_weeks_between(dates[0], dates[-1])) + 1
     ratio = round(len(dates) / span, 3) if span else None
-    max_gap = max((datetime.strptime(b, "%Y-%m-%d") - datetime.strptime(a, "%Y-%m-%d")).days
-                  for a, b in zip(dates, dates[1:])) if len(dates) >= 2 else 0
+    gaps = [((datetime.strptime(b, "%Y-%m-%d") - datetime.strptime(a, "%Y-%m-%d")).days, a, b)
+            for a, b in zip(dates, dates[1:])]
+    max_gap = max(g for g, _, _ in gaps) if gaps else 0
+    # 週2回公表の時代（2026-12-16〜）は、公表予定表に「水曜時点の分」の予定が無い週がある
+    # （例: 12/25・1/1 が金曜の祝日 → 12/16 の次が 12/30 で14日の穴）。それは欠測ではないので
+    # 「連続か」の判定には数えない。max_gap_days は事実のまま（14）で、判定だけが変わる。
+    unexplained = max((g for g, a, b in gaps if not gap_explained_by_schedule(a, b)), default=0)
     return {
         "first_date": dates[0],
         "last_date": dates[-1],
@@ -323,7 +344,8 @@ def coverage_block(dates):
         # 「行数 vs 期間」の比ではなく**最大の穴**で判定する。比だけだと
         # 1箇所に大穴があっても全体では高い比率になり得るため。
         # 祝日ずれ（6日/8日）は正常なので許容幅を持たせる。
-        "contiguous": max_gap <= MAX_CONTIGUOUS_GAP_DAYS,
+        # 公表予定表で説明のつく穴（上記）は数えない。
+        "contiguous": unexplained <= MAX_CONTIGUOUS_GAP_DAYS,
     }
 
 
@@ -342,18 +364,20 @@ def build_feed_json(symbols, generated_note=""):
                         "数値の一次ソースは CFTC 公式のみ。",
             },
             "schema": {
-                "date": "COT締め日（火曜, YYYY-MM-DD）",
+                "date": "COT締め日（YYYY-MM-DD）。〜2026-12-08 は火曜締め。週2回公表になった 2026-12-16 以降は金曜公表の「水曜時点」の分だけを収録（月曜時点の分は収録しない）",
                 "all": "総建玉（Open Interest, 全区分合計）",
                 "long": "非商業ポジション（usdjpy は円先物ショートを USD/JPY 買い方向として記録）",
                 "short": "非商業ポジション（負値）",
                 "net": "long + short",
                 "tff": "TFF(金融先物のみ): am_*=アセットマネジャー(機関投資家等), lev_*=レバレッジド・ファンド(ヘッジファンド等)。符号規則はlong/shortと同一",
-                "weekly_move": "週次の動き（usdjpy・eurusd・gbpusd・audusd のみ）: net_change=ネットの前週比, oi=最新週の総建玉, net_change_pct_of_oi=net_change÷oi(%, 小数第2位), judgment=判定",
+                "weekly_move": "週次の動き（usdjpy・eurusd・gbpusd・audusd のみ）: net_change=ネットの前週比（前の週の行との差。2026-12-16 以降は水曜時点どうし）, oi=最新週の総建玉, net_change_pct_of_oi=net_change÷oi(%, 小数第2位), judgment=判定",
             },
             "state_thresholds": STATE_THRESHOLDS,
             "weekly_move_thresholds": {
                 "net_change_pct_of_oi": WEEKLY_MOVE_THRESHOLD_PCT,
                 "note": "最新週のネットの前週比 ÷ 最新週の総建玉。この%以上（境界を含む）で動きありと判定。"
+                        "週2回公表になった 2026-12-16 以降は、金曜公表の水曜時点どうしを比べる（月曜時点の分は使わない）。"
+                        "前の週の水曜の行が無い週（公表予定が無かった週の次など）は「判定できません」。"
                         "対象は usdjpy・eurusd・gbpusd・audusd。usdjpy はネットがUSD/JPY方向に符号変換済みのため、"
                         "増加＝円売り方向。機械的な参考情報で売買助言ではない",
             },
@@ -363,7 +387,7 @@ def build_feed_json(symbols, generated_note=""):
     }
     latest_dates = []
     for s in symbols:
-        rows = read_symbol_csv(s["slug"])
+        rows = usable_rows(read_symbol_csv(s["slug"]))
         dates = sorted(rows)
         entry = {
             "label": s["label"],
@@ -486,7 +510,7 @@ def tff_feed_entry(sym):
     """build_feed_json 用: 1銘柄分のTFFブロックを生成（非対象銘柄は None）。"""
     if not sym.get("tff"):
         return None
-    rows = read_tff_csv(sym["slug"])
+    rows = usable_rows(read_tff_csv(sym["slug"]))
     dates = sorted(rows)
     if not dates:
         return {"available": False,
