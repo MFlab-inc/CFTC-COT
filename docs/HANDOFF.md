@@ -43,6 +43,7 @@ CFTC-COT/
 ├── scripts/
 │   ├── symbols.py          # 銘柄マスタ（145行）
 │   ├── cot_common.py       # 共通処理（469行）★中核
+│   ├── release_schedule.py # CFTC公表予定表（公式の転記）と「水曜時点だけ取り込む」判定（2026-12-19追加）
 │   ├── weekly_update.py    # 週次更新エントリポイント（173行）
 │   └── backfill.py         # 履歴バックフィル エントリポイント（225行）
 ├── tests/
@@ -65,7 +66,7 @@ CFTC-COT/
 export PYTHONPATH=scripts
 python scripts/backfill.py --start-year 2005   # 履歴再構築（全銘柄・Legacy+TFF）
 python scripts/weekly_update.py                # 最新週の取り込み
-python tests/test_parse.py                     # 全テスト（14ブロック・全件合格が正常）
+python tests/test_parse.py                     # 全テスト（17ブロック・全件合格が正常）
                                                # ※CIでも自動実行される
 ```
 
@@ -192,7 +193,7 @@ TFF側（`am_*` / `lev_*`）も**同一の符号規則**を適用する（`to_tf
 ### 5-1. CSV
 - Legacy: `data/csv/{slug}.csv` 列 = `date,all,long,short,net`
 - TFF: `data/csv/{slug}_tff.csv` 列 = `date,all,am_long,am_short,am_net,lev_long,lev_short,lev_net`
-- `date` は火曜締め日（YYYY-MM-DD）。日付昇順でソートして書き出す
+- `date` は締め日（YYYY-MM-DD）。〜2026-12-08 は火曜締め、**2026-12-16 以降は金曜公表の水曜時点の分だけ**（§7-5）。日付昇順でソートして書き出す
 
 ### 5-2. cot-feed.json（`build_feed_json()`）
 ```
@@ -204,7 +205,8 @@ symbols.{slug}:
   coverage{first_date, last_date, weeks, span_weeks, present_ratio, max_gap_days, contiguous}
     # weeks は「保存されている行数」であって連続週数ではない。
     # span_weeks=初回〜最新の暦週数 / present_ratio=weeks÷span_weeks
-    # max_gap_days=隣接2週の最大間隔 / contiguous = max_gap_days<=10
+    # max_gap_days=隣接2週の最大間隔 / contiguous = 最大の穴が10日以下
+    #   （2026-12-16 以降は、公表予定表の上で説明できる穴（水曜時点の分の公表予定が無かった週）は数えない。§7-5）
     # contiguous=false の銘柄（eurjpy: max_gap_days=434）は連続系列として扱わないこと
   change_1w  # 直前の行が暦で1週前でなければ null（前週比として出さない）
   weeks_52   # 直近52**週（暦）**の行。件数ではないので欠測銘柄では52件未満になる
@@ -338,17 +340,19 @@ Legacy は 1,127週のまま。ワークフロー入力の説明が「1986年ま
 ### weekly.yml
 ```yaml
 cron: "30 0 * * 6"    # JST 土 9:30  通常週の本命
-cron: "37 21 * * 1"   # JST 火 6:37  祝日で公表が月曜(米国)に延びた週の1回目
+cron: "37 21 * * 1"   # JST 火 6:37  金曜公表が月曜(米国)に繰り下がった週の1回目
 cron: "7 23 * * 1"    # JST 火 8:07  同・予備
 cron: "30 0 * * 2"    # JST 火 9:30  同・最後の回収（取りこぼしならここで赤くする）
 workflow_dispatch: {}
 permissions: contents: write
 ```
-火曜系の3本の目的は、朝の分析（平日 JST 9:52）に祝日の週の分を間に合わせること（2026-12-01追加）。
+火曜系の3本の目的は、朝の分析（平日 JST 9:52）に「月曜に繰り下がった金曜公表」の分を間に合わせること（2026-12-01追加。
+2026-12-19 の週2回公表への対応後も、繰り下がるのは金曜公表だけ・予定表では必ず月曜なので変えていない）。
 **cron を変えたら `scripts/weekly_update.py` の `RUN_KINDS` も合わせる**（食い違いは
 `tests/test_parse.py::test_weekly_schedule_kinds` が検出する）。
 Legacy → TFF の順に取得し、変更があった場合のみ `data/` をcommit&push。
 ファイル内の as-of 日付で判定する**冪等設計**のため重複実行しても安全。
+**取り込むのは締め日が水曜の行だけ**（2026-12-14 以降。§7-5）。月曜時点のファイルは取り込まず成功で終わる。
 TFF取得が失敗してもLegacy側は影響を受けない（try/exceptで分離済み）。
 
 ### backfill.yml
@@ -372,12 +376,12 @@ python が異常終了するとワークフローの commit ステップが飛�
 鮮度判定は「その週に居たか」ではなく「保存済みデータが14日以上古びていないか」で行う
 （20者未満ルールによる1週の欠席でオオカミ少年にならないため・§3）。
 
-**火曜系の回の取りこぼし判定（2026-12-01追加）**: 最新の締め日が実行日（**UTC の日付**）の
-**9日以上前**なら「先週の火曜締めを取りこぼし」とみなす。**最後の回（火 00:30 UTC）だけ** degraded
-（run を赤く）、途中の2回（月 21:37 / 23:07 UTC）は `::warning` の注釈のみ。土曜の回と手動実行は14日のまま。
-基準が8日でなく9日なのは、火曜が米祝日の週は締め日が月曜にずれ、翌週の火曜の回が正常でも8日になるため
-（2006〜2026で13回・SPEC §11-3）。14日基準だけでは、祝日の週に前々週の締め日（14日前）しか取れていなくても
-「14日を超える」に当たらず、取りこぼしに気づけなかった。
+**火曜系の回の取りこぼし判定**（2026-12-01追加 → **2026-12-19 に基準を置き換え**）: 保存済みの最新の締め日が、
+**公表予定表（`scripts/release_schedule.py`）で「公表済みのはずの水曜時点の分」の締め日より古い**ときに取りこぼしとみなす。
+**最後の回（火 00:30 UTC）だけ** degraded（run を赤く）、途中の2回（月 21:37 / 23:07 UTC）は `::warning` の注釈のみ。
+土曜の回と手動実行は共通の14日基準のみ。共通の14日基準も同じ表を基準にする（公表済みのはずの水曜時点の分が
+**2回分以上**未取得で赤。金曜公表の無い週は数えない）。取りこぼし判定は Legacy と TFF の両方を見る。
+旧基準（実行日(UTC)との差が9日以上）は、火曜締め・金曜公表の週1回の時代のもの（SPEC §11-3 に記録として残す）。
 
 詳細な条件表は `docs/SPEC.md` §11。
 
@@ -386,9 +390,21 @@ GitHub の予約実行（schedule）は、予定時刻（00:30 UTC）より **1.
 （36回の実測・中央値4.8時間・近年は悪化・**JST 9:52 までに始まった回は0回**。SPEC §11-4）。
 したがって **cron の時刻は「その時刻に動く」保証ではない**。「JST 火 9:00 までに2回」という
 火曜系の設計は、新しい時刻（月 21:37 / 23:07 UTC）の遅れが小さい場合にだけ成り立つ。
-**未測定**: 新しい2本の実際の遅れ。マージ後の最初の月曜（UTC）から、各回のログ（health の
-`trigger` 行）か Actions の実行一覧の開始時刻で測れる。遅れが大きいままなら cron だけでは
-朝の分析に間に合わない（代替案は SPEC §11-4）。
+**2026-12-19 に実測した**: 新しい枠も 9.0〜10.6時間（12/8 の週）・17.5〜19.3時間（12/15 の週）遅れ、
+**どの回も JST 火曜の朝の分析（9:52）には間に合わなかった**。一方、リポジトリの外から月・金の 21:07 / 23:07 UTC に
+`workflow_dispatch` が毎週入っていて（actor は MFlab-inc）、実際に間に合わせているのはこちら。cron は予備（SPEC §11-4 の追記）。
+
+### 7-5. ★ 週2回公表（2026-12-16〜）— 水曜時点の分だけを使う（2026-12-19）
+CFTC は **水曜に月曜時点の分・金曜に水曜時点の分**を公表する（どちらも 15:30 ET）。オーナー決定により、
+記事の「建玉の週の動き」には**金曜公表の水曜時点の分だけ**を使う。実装の要点（詳細は SPEC §15）:
+- **取り込み**: 締め日が水曜だけ。月曜は取り込まず成功で終わり、ログ・注釈に理由と「最新は前の水曜のまま」を残す。
+  水曜でも月曜でもない曜日は取り込まず警告。2026-12-14 より前は従来どおり全部取り込む。
+  `release_schedule.classify_asof()` を週次更新・バックフィルの両方が通す（年次ZIPには月曜分も入っている）。
+- **鮮度**: 公表予定表（公式を転記）を基準にする。金曜公表の無い週（2026-12-25・2027-01-01 の週）で赤くならない。
+- **予定表は2027-12-29まで**。残り60日を切ると health に注意が出る。2028年分は公式ページに載ったら追記する
+  （追記しても週次更新は止まらない。想定外の型の日付や月曜以外の繰り下げは health が警告する。SPEC §15-4）。
+- **cron は変えていない**（既存の cron は消さない決まり）。
+- 12/16 → 12/30 のように前の週の水曜が無い週は `weekly_move` が「判定できません」になる（正常）。
 
 ### リトライ
 `http_get(url, timeout=180, retries=3, backoff=5)` に指数バックオフ実装済み。
@@ -481,14 +497,17 @@ ZIP取得は `fetch_zip_text()` が `timeout=300, retries=3, backoff=8` で呼�
 | 2026-08-09 | **eurjpy の符号規則を所有者が確認・確定**（sign_invert=False で正しい） |
 | 2026-12-01 | 11/24 締め（感謝祭で公表が月曜 11/30 に延びた週）が朝の分析（JST 9:52）に間に合わなかった。予約実行（00:30 UTC）は 01:16 UTC の時点でも未開始 → 手動実行で取り込み（SPEC §11-4） |
 | 2026-12-01 | 火曜系の cron を2本追加・火曜系の回の取りこぼし判定（9日以上・最後の回だけ赤）を追加。予約実行の遅れを実測（SPEC §11-3/11-4） |
+| 2026-12-19 | **COT が週2回公表になった**（12/16〜）。水曜時点の分だけを取り込む規則・公表予定表（公式を転記）基準の鮮度判定・バックフィルの月曜除外を追加（SPEC §15）。実データ（12/16 締め）で `data/` 不変を確認 |
 
-現在のテスト構成（`tests/test_parse.py`・**全14ブロック合格が正常**）:
+現在のテスト構成（`tests/test_parse.py`・**全17ブロック合格が正常**）:
 `main()`（Legacy符号規則）/ `test_tff()` / `test_state()` / `test_tff_legacy_bulk_format()` /
 `test_legacy_date_formats()` / `test_merge_preserves_history()` /
 `test_symbols_and_dashboard_in_sync()` / `test_gappy_series_state()` /
 `test_weeks_52_and_change_1w_are_calendar_based()` / `test_min_samples_for_bias()` /
 `test_weekly_move()` / `test_weekly_schedule_kinds()`（cron と RUN_KINDS の食い違い）/
-`test_tuesday_missed_week_check()` / `test_weekly_update_freshness_end_to_end()`
+`test_release_schedule_table()` / `test_wednesday_only_intake_rules()` /
+`test_coverage_contiguous_uses_release_schedule()` / `test_missed_week_check()` /
+`test_weekly_update_freshness_end_to_end()`
 
 **2026-08-09より両ワークフローの先頭で自動実行される**（従来はローカル実行のみで、
 テストを追加しても実際には誰も回していない状態だった）。
