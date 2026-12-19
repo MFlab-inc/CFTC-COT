@@ -7,7 +7,7 @@
   （公式: https://www.cftc.gov/PressRoom/PressReleases/9336-26 と下記の公表予定表ページ）
   公表日は祝日で1〜2日繰り下がることがある（予定表の * 印。月曜に繰り下がった金曜公表が実例）。
   過去（週1回の時代）には、祝日の週に**締め日そのもの**が月曜などへ前倒しされた例もある
-  （2008-12-22・2009-11-09・2020-12-21 ほか。§11-3）。水曜以外の締め日が来る可能性は残る。
+  （2008-12-22・2009-11-09・2020-12-21 ほか。data/csv の締め日。docs/SPEC.md §15-3）。水曜以外の締め日が来る可能性は残る。
 
 オーナー決定（2026-12-19）:
   記事の「建玉の週の動き」には、金曜公表の「水曜時点」の分だけを使い、前の週の水曜と比べる。
@@ -24,6 +24,7 @@
   2. coverage.contiguous: 公表予定が無かった週による14日の穴を「欠測」と数えない。
 """
 
+import unicodedata
 from collections import namedtuple
 from datetime import date, datetime, timedelta, timezone
 
@@ -43,6 +44,9 @@ RELEASE_READY_UTC_HOUR = 21
 # * は公式の注記 "Delayed release date due to a Federal holiday."（公表日の繰り下げ）。
 # 公式は "a tentative schedule of releases through 2027"（暫定・2027年末まで）と書いている。
 # → 2028年分は公式ページに載ったら追記すること（残り60日を切ると health に注意が出る）。
+# 書式: 1行1か月「YYYY-MM  日 日* 日 …」。# 以降はコメント。全角の数字・＊も読める。
+#   読めない行・日付や重複は**飛ばして** health に警告を出す（表の書き間違いで週次更新が止まらないように。
+#   飛ばした分は判定に使われないので、警告が出たら公式ページと見比べて直すこと）。
 _SCHEDULE_TEXT = """
 2026-12  04 11 16 18 23 30
 2027-01  04* 06 08 13 15 20 22 27 29
@@ -67,16 +71,36 @@ Release = namedtuple("Release", "date delayed series")
 WEEKDAY_JA = "月火水木金土日"
 
 
-def _parse_schedule(text):
-    out = []
-    for line in text.strip().splitlines():
-        ym, *days = line.split()
-        year, month = (int(x) for x in ym.split("-"))
+def _parse_schedule_ex(text):
+    """表の文字列 → (Release のリスト（日付順・重複なし）, 読めなかった箇所のメッセージ)。例外は投げない。"""
+    found, problems = {}, []
+    for no, raw in enumerate(text.splitlines(), 1):
+        line = unicodedata.normalize("NFKC", raw).split("#", 1)[0].strip()
+        if not line:
+            continue
+        try:
+            ym, *days = line.split()
+            year, month = (int(x) for x in ym.split("-"))
+            date(year, month, 1)
+        except (ValueError, TypeError):
+            problems.append("公表予定表の%d行目「%s」は「YYYY-MM  日 日* …」の形で読めないため飛ばしました" % (no, raw.strip()))
+            continue
         for tok in days:
-            delayed = tok.endswith("*")
-            d = date(year, month, int(tok.rstrip("*")))
-            out.append(Release(d, delayed, _series_of(d, delayed)))
-    return sorted(out)
+            try:
+                delayed = tok.endswith("*")
+                d = date(year, month, int(tok.rstrip("*")))
+            except ValueError:
+                problems.append("公表予定表の%d行目の「%s」は%d年%d月の日付として読めないため飛ばしました" % (no, tok, year, month))
+                continue
+            if d in found:
+                problems.append("公表予定表に %s が重複しています（1本として数えます）" % d)
+                continue
+            found[d] = Release(d, delayed, _series_of(d, delayed))
+    return sorted(found.values()), problems
+
+
+def _parse_schedule(text):
+    return _parse_schedule_ex(text)[0]
 
 
 def _series_of(d, delayed):
@@ -98,9 +122,9 @@ def _series_of(d, delayed):
     return "other"
 
 
-RELEASES = _parse_schedule(_SCHEDULE_TEXT)
-FIRST_RELEASE = RELEASES[0].date
-LAST_RELEASE = RELEASES[-1].date
+RELEASES, PARSE_PROBLEMS = _parse_schedule_ex(_SCHEDULE_TEXT)
+FIRST_RELEASE = RELEASES[0].date if RELEASES else None
+LAST_RELEASE = RELEASES[-1].date if RELEASES else None
 
 
 def fmt_release(r):
@@ -119,6 +143,8 @@ def wed_asof_of(release):
 
 def schedule_covers(now_utc):
     """予定表が now_utc をカバーしているか（最初の公表日 〜 最後の公表日の終わり）。"""
+    if FIRST_RELEASE is None or LAST_RELEASE is None:
+        return False
     return release_ready_utc(FIRST_RELEASE) <= now_utc <= release_ready_utc(LAST_RELEASE)
 
 
@@ -148,25 +174,32 @@ def latest_due_release(now_utc):
     return max(due, key=lambda x: x.date) if due else None
 
 
+FORMAT_HINT = "書式は1行1か月「2028-01  03* 05 07 …」（* は祝日で繰り下がった日。半角でも全角でも可）"
+
+
 def schedule_notice(now_utc):
     """予定表の期限が近い／切れたときのメッセージ（無ければ None）。health の注意に使う。"""
+    if LAST_RELEASE is None:
+        return ("公表予定表が空です（読めた行がありません）。公式ページ（%s）を見て scripts/release_schedule.py を直してください。"
+                "それまで鮮度は14日基準だけで判定します。%s" % (SCHEDULE_URL, FORMAT_HINT))
     if now_utc > release_ready_utc(LAST_RELEASE):
         return ("公表予定表の登録が %s で終わっています。公式ページ（%s）で新しい予定を確認し、"
-                "scripts/release_schedule.py に追記してください。それまで鮮度は14日基準だけで判定します"
-                % (LAST_RELEASE, SCHEDULE_URL))
+                "scripts/release_schedule.py に追記してください。それまで鮮度は14日基準だけで判定します。%s"
+                % (LAST_RELEASE, SCHEDULE_URL, FORMAT_HINT))
     if now_utc > release_ready_utc(LAST_RELEASE) - timedelta(days=60):
         return ("公表予定表の登録は %s までです（残り60日未満）。公式ページ（%s）で次の予定を確認し、"
-                "scripts/release_schedule.py に追記してください" % (LAST_RELEASE, SCHEDULE_URL))
+                "scripts/release_schedule.py に追記してください。%s" % (LAST_RELEASE, SCHEDULE_URL, FORMAT_HINT))
     return None
 
 
 def schedule_problems():
     """予定表そのものの不整合（health の警告用）。無ければ空リスト。
 
+    ・読めなかった行・日付、重複は飛ばしている（表の書き間違い。PARSE_PROBLEMS）。
     ・想定外の型の日付（"other"）は判定に使われない。
     ・月曜以外に繰り下がった金曜公表があると、月曜夜〜火曜朝の cron（火曜系）では拾えない週になる。
     """
-    out = []
+    out = list(PARSE_PROBLEMS)
     for r in RELEASES:
         if r.series == "other":
             out.append("公表予定表の %s は想定した型（水・金／繰り下げの月・火・木）でないため判定に使っていません。"

@@ -734,6 +734,17 @@ def test_release_schedule_table():
     assert rs.next_wed_release(U(2028, 1, 10)) is None
     assert rs.latest_due_release(U(2026, 12, 24)).date.isoformat() == "2026-12-23"
 
+    # 時刻ちょうどの境界（公表日の 21:00:00 UTC から「公表済み」。予定表の末尾は 2027-12-29 21:00:00 まで範囲内）
+    t0, t1 = datetime(2026, 12, 18, 20, 59, 59, tzinfo=timezone.utc), datetime(2026, 12, 18, 21, 0, 0, tzinfo=timezone.utc)
+    assert rs.missed_wed_releases("2026-12-09", t0) == 0 and rs.missed_wed_releases("2026-12-09", t1) == 1
+    assert rs.next_wed_release(t0).date.isoformat() == "2026-12-18" and rs.next_wed_release(t1).date.isoformat() == "2027-01-04"
+    assert rs.latest_due_release(t0).date.isoformat() == "2026-12-16" and rs.latest_due_release(t1).date.isoformat() == "2026-12-18"
+    end = datetime(2027, 12, 29, 21, 0, 0, tzinfo=timezone.utc)
+    assert rs.schedule_covers(end) and not rs.schedule_covers(end + timedelta(seconds=1))
+    assert rs.schedule_covers(datetime(2026, 12, 4, 21, 0, 0, tzinfo=timezone.utc)) and not rs.schedule_covers(datetime(2026, 12, 4, 20, 59, 59, tzinfo=timezone.utc))
+    assert rs.schedule_notice(end) is not None and "残り60日" in rs.schedule_notice(end)    # ちょうど末尾の時刻は「終わっている」ではなく「残り」
+    assert "終わっています" in rs.schedule_notice(end + timedelta(seconds=1))
+
     # 予定表の期限
     assert rs.schedule_notice(U(2027, 3, 1)) is None
     assert rs.schedule_notice(U(2027, 11, 15)) and "残り60日" in rs.schedule_notice(U(2027, 11, 15))
@@ -748,6 +759,7 @@ def test_release_schedule_table():
     assert g("2026-12-01", "2026-12-16") is False
     assert g("2026-12-02", "2026-12-16") is False       # 週2回の前の水曜の行から始まる14日の穴も説明しない（間の 12/9 は予定表に無いが旧時代）
     assert g("2026-12-16", "2026-12-23") is True        # 穴ではない（7日）
+    assert g("2026-12-16", "2026-12-16") is False and g("2026-12-30", "2026-12-16") is False   # 順序が逆・同じ日は説明しない
     # 保存済みの最新より新しい水曜時点の分で、公表済みのはずのものの本数（鮮度の判定。金曜公表の無い週は数えない）
     m = rs.missed_wed_releases
     assert m("2026-12-16", U(2027, 1, 2, 5)) == 0                  # 17日前でも 0 回（12/25・1/1 の週は予定が無い）
@@ -765,7 +777,7 @@ def test_release_schedule_table():
         rs.RELEASES = rs._parse_schedule(ext)
         rs.FIRST_RELEASE, rs.LAST_RELEASE = rs.RELEASES[0].date, rs.RELEASES[-1].date
         assert rs.LAST_RELEASE.isoformat() == "2028-01-28" and rs.schedule_problems() == []
-        assert exp(U(2028, 1, 10)) == "2027-12-29" or exp(U(2028, 1, 10)) == "2028-01-05"   # 範囲内になり None でない
+        assert exp(U(2028, 1, 10)) == "2028-01-05"                   # 範囲内になり、新しい予定（1/7 公表・締め日 1/5）が引ける
         assert exp(U(2028, 1, 4, 21, 30)) == "2027-12-29"            # 1/3(月)* ＝ 繰り下がった金曜公表（締め日は直前の水曜）
         bad = SCHEDULE_SNAPSHOT + "2028-01  04* 05\n"                  # 火曜の繰り下げ → 月曜夜〜火曜朝の cron では拾えない
         rs.RELEASES = rs._parse_schedule(bad)
@@ -777,6 +789,42 @@ def test_release_schedule_table():
         assert any("想定した型" in x for x in rs.schedule_problems())
     finally:
         rs.RELEASES, rs.FIRST_RELEASE, rs.LAST_RELEASE = saved
+    # --- 表の書き間違いで読み込みが落ちない（Web UI で表を直す運用。落ちると CI も週次更新も止まる）---
+    typo = """
+2028-01  03* 05 O7 12   # 末尾コメント
+２０２８－０２  ０２ ０４＊ 30 31
+2028-13  01
+garbage line
+2028-03  12 05 01 01 03*
+"""
+    rel, probs = rs._parse_schedule_ex(typo)
+    assert [rs.fmt_release(r) for r in rel] == ["2028-01-03(月)*", "2028-01-05(水)", "2028-01-12(水)", "2028-02-02(水)",
+                                                "2028-02-04(金)*", "2028-03-01(水)", "2028-03-03(金)*", "2028-03-05(日)",
+                                                "2028-03-12(日)"], [rs.fmt_release(r) for r in rel]   # 日付順・重複は1本
+    assert any("O7" in x for x in probs) and any("30" in x for x in probs) and any("2028-13" in x for x in probs)
+    assert any("garbage line" in x for x in probs) and any("重複" in x for x in probs), probs
+    assert rs._parse_schedule_ex("") == ([], []) and rs._parse_schedule_ex("\n  \n# だけ\n") == ([], [])
+    assert rs._parse_schedule("2028-01  12 05 03*")[0].date.isoformat() == "2028-01-03"            # 並びが逆でも日付順
+    assert rs._parse_schedule("2028-01  06*")[0].series == "mon"                                    # 木曜に繰り下がった水曜公表
+    saved = (rs.RELEASES, rs.PARSE_PROBLEMS)
+    try:
+        rs.RELEASES, rs.PARSE_PROBLEMS = rel, probs
+        assert any("想定した型" in x for x in rs.schedule_problems()) and any("O7" in x for x in rs.schedule_problems())
+    finally:
+        rs.RELEASES, rs.PARSE_PROBLEMS = saved
+    # 表がまるごと読めない／空でも import でき、判定は「予定表の範囲外」に落ちる（例外にならない）
+    import types
+    src = open(rs.__file__, encoding="utf-8").read()
+    a, b = src.index('_SCHEDULE_TEXT = """'), src.index('"""', src.index('_SCHEDULE_TEXT = """') + 20) + 3
+    for garbage in ('_SCHEDULE_TEXT = """\nこの表は壊れている\n"""', '_SCHEDULE_TEXT = ""'):
+        mod = types.ModuleType("release_schedule_broken")
+        exec(compile(src[:a] + garbage + src[b:], "release_schedule_broken.py", "exec"), mod.__dict__)
+        assert mod.RELEASES == [] and mod.FIRST_RELEASE is None and mod.LAST_RELEASE is None
+        assert mod.expected_wed_asof(U(2027, 1, 5, 0, 30)) is None and not mod.schedule_covers(U(2027, 1, 5))
+        assert mod.missed_wed_releases("2026-12-16", U(2027, 1, 5)) is None and mod.next_wed_release(U(2027, 1, 5)) is None
+        assert "空です" in mod.schedule_notice(U(2027, 1, 5)) and mod.schedule_problems() == mod.PARSE_PROBLEMS
+        assert mod.gap_explained_by_schedule("2026-12-16", "2026-12-30") is False
+
     print("RELEASE SCHEDULE TABLE TESTS PASSED (%d releases, %d delayed)" % (len(rs.RELEASES), len(delayed)))
 
 
@@ -873,6 +921,7 @@ def test_wednesday_only_intake_rules():
             if s.get("tff"):
                 assert sorted(cc.read_tff_csv(s["slug"])) == ["2026-12-08", "2026-12-16"], s["slug"]
         assert "2026-12-14 の行" in log and "月曜時点の分のため取り込まない" in log, log
+        assert "[legacy 2026] 2026-12-14" in log and "[tff fut_fin_txt_2026.zip] 2026-12-14" in log, log   # 系列ごとの記録
 
         # 月曜時点の分だけの年: マッチ0件の失敗扱いにしない。既存データは1行も変わらない
         mon_legacy = "\n".join(legacy_line(s, "2026-12-14") for s in SYMBOLS)
@@ -933,6 +982,12 @@ def test_coverage_contiguous_uses_release_schedule():
     assert c["max_gap_days"] == 14 and c["contiguous"] is False, c     # 12/1 が抜けた（週1回の時代）
     c = coverage_block(base)
     assert c["max_gap_days"] == 8 and c["contiguous"] is True, c       # 切替の 8日差は従来どおり正常
+    c = coverage_block(["2026-12-08", "2026-12-16", "2027-01-06"])
+    assert c["max_gap_days"] == 21 and c["contiguous"] is False, c     # 12/30（1/4* 公表）が予定表にあるのに無い
+    c = coverage_block(["2027-12-15", "2027-12-22", "2028-01-12"])
+    assert c["max_gap_days"] == 21 and c["contiguous"] is False, c     # 予定表の末尾（12/29）を過ぎた穴は説明できない
+    c = coverage_block(["2026-12-16", "2026-12-30", "2027-01-06"])
+    assert c["max_gap_days"] == 14 and c["contiguous"] is True, c      # 説明できる穴の後ろに普通の週が続く
     print("COVERAGE CONTIGUOUS (SCHEDULE-AWARE) TESTS PASSED")
 
 
@@ -1012,51 +1067,64 @@ def test_weekly_update_freshness_end_to_end():
     import weekly_update as wu
     from symbols import SYMBOLS
 
-    def weekly_text(asof, mixed=None):
-        """mixed: {slug: 締め日}。指定した銘柄だけ別の締め日にする（1つのファイルに日付が混ざる異常用）。"""
+    def weekly_text(asof, mixed=None, absent=()):
+        """mixed: {slug: 締め日}。指定した銘柄だけ別の締め日にする（1つのファイルに日付が混ざる異常用）。
+        absent: 公式ファイルに載っていない銘柄（薄い銘柄の欠席など）。"""
         def one(s):
             d = (mixed or {}).get(s["slug"], asof)
             return '"%s - TEST",%s,%s,%s,CME ,00,000 ,1000,100,50' % (s["label"], d[2:4] + d[5:7] + d[8:10], d, s["code"])
-        return "\n".join(one(s) for s in SYMBOLS)
+        return "\n".join(one(s) for s in SYMBOLS if s["slug"] not in absent)
 
-    def tff_text(asof):
+    def tff_text(asof, absent=()):
         yymmdd = asof[2:4] + asof[5:7] + asof[8:10]
         return "\n".join('"%s - TEST",%s,%s,%s,CME ,00,000 ,1000,0,0,0,10,20,0,30,40,0,0,0,0' % (s["label"], yymmdd, asof, s["code"])
-                         for s in SYMBOLS if s.get("tff"))
+                         for s in SYMBOLS if s.get("tff") and s["slug"] not in absent)
 
-    def run(schedule, now_utc, file_asof, stored_last, include_file_row=False, tff_asof=None, mixed=None):
+    def run(schedule, now_utc, file_asof, stored_last, include_file_row=False, tff_asof=None, mixed=None,
+            last_by_slug=None, tff_last=None, strays=(), absent=(), no_tff=False):
         """stored_last: 保存済みの最新の締め日（そこから7日ずつ30週さかのぼった行を用意する）。
-        include_file_row: True なら公式ファイルと同じ内容の行も保存済みに入れる（変更なしの確認用）。"""
+        include_file_row: True なら公式ファイルと同じ内容の行も保存済みに入れる（変更なしの確認用）。
+        last_by_slug: {slug: 保存済みの最新}（その銘柄だけ遅れている状態）／tff_last: TFF 側の保存済みの最新。
+        strays: [(slug, 締め日, "legacy"|"tff")] 保存済みCSVに紛れ込んだ行（手編集・古い処理の想定）。
+        absent: 公式ファイルに載っていない銘柄／no_tff: TFF の CSV を1本も作らない。"""
         tmp = tempfile.mkdtemp(prefix="cot-fresh-")
         saved = (cc.CSV_DIR, cc.DATA_DIR, cc.FEED_JSON, wu.http_get)
         cc.DATA_DIR = tmp
         cc.CSV_DIR = os.path.join(tmp, "csv")
         cc.FEED_JSON = os.path.join(tmp, "cot-feed.json")
         try:
-            last = datetime.strptime(stored_last, "%Y-%m-%d")
+            def history(last_iso):
+                last = datetime.strptime(last_iso, "%Y-%m-%d")
+                return [(last - timedelta(weeks=i)).strftime("%Y-%m-%d") for i in range(0, 30)]
             for s in SYMBOLS:
-                rows = {}
-                for i in range(0, 30):
-                    d = (last - timedelta(weeks=i)).strftime("%Y-%m-%d")
-                    rows[d] = {"date": d, "all": 1000, "long": 100, "short": -50, "net": 50}
-                if include_file_row:
+                lbs = last_by_slug or {}
+                rows = {d: {"date": d, "all": 1000, "long": 100, "short": -50, "net": 50}
+                        for d in history(lbs.get(s["slug"], stored_last))}
+                if include_file_row and s["slug"] not in absent:
                     rec = cc.parse_legacy_lines(weekly_text(file_asof), {s["code"]})[0]
                     rows[file_asof] = cc.to_feed_row(rec, s["sign_invert"])
+                for slug, d, fam in strays:
+                    if slug == s["slug"] and fam == "legacy":
+                        rows[d] = {"date": d, "all": 1000, "long": 100, "short": -50, "net": 50}
                 cc.write_symbol_csv(s["slug"], rows)
-                if s.get("tff"):
-                    trows = {}
-                    for d in rows:
-                        trows[d] = {"date": d, "all": 1000, "am_long": 10, "am_short": -20, "am_net": -10,
-                                    "lev_long": 30, "lev_short": -40, "lev_net": -10}
-                    if include_file_row:
+                if s.get("tff") and not no_tff:
+                    trows = {d: {"date": d, "all": 1000, "am_long": 10, "am_short": -20, "am_net": -10,
+                                 "lev_long": 30, "lev_short": -40, "lev_net": -10}
+                             for d in history(lbs.get(s["slug"], tff_last or stored_last))}
+                    if include_file_row and s["slug"] not in absent:
                         rec = cc.parse_tff_lines(tff_text(tff_asof or file_asof), {s["code"]})[0]
                         trows[tff_asof or file_asof] = cc.to_tff_row(rec, s["sign_invert"])
+                    for slug, d, fam in strays:
+                        if slug == s["slug"] and fam == "tff":
+                            trows[d] = {"date": d, "all": 1000, "am_long": 10, "am_short": -20, "am_net": -10,
+                                        "lev_long": 30, "lev_short": -40, "lev_net": -10}
                     cc.write_tff_csv(s["slug"], trows)
             cc.build_feed_json(SYMBOLS, generated_note="test setup")
             before = {n: open(os.path.join(cc.CSV_DIR, n), "rb").read() for n in sorted(os.listdir(cc.CSV_DIR))}
             before["cot-feed.json"] = open(cc.FEED_JSON, "rb").read()
             wu.http_get = lambda url, *a, **k: (
-                (tff_text(tff_asof or file_asof) if "FinFut" in url else weekly_text(file_asof, mixed)).encode("utf-8"))
+                (tff_text(tff_asof or file_asof, absent) if "FinFut" in url
+                 else weekly_text(file_asof, mixed, absent)).encode("utf-8"))
             out_path = os.path.join(tmp, "github_output.txt")
             env = {"COT_SCHEDULE": schedule, "GITHUB_OUTPUT": out_path}
             buf = io.StringIO()
@@ -1121,7 +1189,8 @@ def test_weekly_update_freshness_end_to_end():
         r = run(cron, now, asof, "2026-12-16")
         assert r["rc"] == 0 and r["degraded"] == 0 and r["unchanged"], (name, r["log"])
         assert "::warning" not in r["log"], (name, r["log"])
-        assert "[ok]" in r["log"] or "[n/a]" in r["log"], (name, r["log"])
+        want_tag = "[ok]" if cron in (EARLY1, FINAL) else "[n/a]"
+        assert want_tag in r["log"], (name, r["log"])
     # 水曜時点の分が予定どおり来た週（1/4 公表・締め日 12/30）は、17日ぶりでも取り込んで赤にしない
     r = run(FINAL, U(2027, 1, 5, 0, 30), "2026-12-30", "2026-12-16")
     assert r["rc"] == 0 and r["degraded"] == 0 and not r["unchanged"], r["log"]
@@ -1187,6 +1256,102 @@ def test_weekly_update_freshness_end_to_end():
     assert r["rc"] == 0 and not r["unchanged"], "TFFだけ書いたのにフィードが再生成されていない"
     u = r["feed"]["symbols"]["usdjpy"]
     assert u["latest"]["date"] == "2026-12-16" and u["tff"]["latest"]["date"] == "2026-12-23", u["tff"]["latest"]
+
+    # ===== マージ後の多観点レビューで見つかった穴を塞ぐケース =====
+    # --- 薄い銘柄（eurjpy）だけが遅れている実データの形。他の銘柄は 12/16、eurjpy は 12/8 のまま・公式ファイルにも居ない ---
+    for name, now, asof in [("12/22 火曜の最後の回", U(2026, 12, 22, 0, 30), "2026-12-16"),
+                            ("1/5 火曜の最後の回（繰り下がった公表の後）", U(2027, 1, 5, 0, 30), "2026-12-30")]:
+        r = run(FINAL, now, asof, "2026-12-09" if asof == "2026-12-16" else "2026-12-23",
+                last_by_slug={"eurjpy": "2026-12-08"}, absent=("eurjpy",), tff_last=None)
+        assert r["rc"] == 0 and r["degraded"] == 0, (name, r["log"])
+        assert r["feed"]["meta"]["report_date_latest"] == asof, "遅れている銘柄に引きずられた（max のはずが min）"
+        assert r["feed"]["symbols"]["eurjpy"]["latest"]["date"] == "2026-12-08"
+    # eurjpy の許容は550日（日数基準を併用）: 12/22 で 550日前は OK、551日前は赤
+    r = run(FINAL, U(2026, 12, 22, 0, 30), "2026-12-16", "2026-12-09", last_by_slug={"eurjpy": "2025-06-20"}, absent=("eurjpy",))
+    assert r["degraded"] == 0, r["log"]                                       # 2025-06-20 は 550日前
+    r = run(FINAL, U(2026, 12, 22, 0, 30), "2026-12-16", "2026-12-09", last_by_slug={"eurjpy": "2025-06-19"}, absent=("eurjpy",))
+    assert r["degraded"] == 1 and "eurjpy(legacy:" in r["out"] and "許容550日" in r["out"], r["out"]
+
+    # --- TFF だけが遅れている（Legacy は最新）→ 共通基準（2回分以上）で TFF だけ赤。理由に tff だけが出る ---
+    r = run("", U(2027, 1, 8, 21, 7), "2027-01-06", "2026-12-30", tff_last="2026-12-16", tff_asof="2027-01-04")
+    assert r["degraded"] == 1 and "(tff:" in r["out"] and "(legacy:" not in r["out"], r["out"]
+    # TFF の保存済みCSVに紛れた月曜の行（締め日 1/4・予定表の基準 12/30 より新しい）が取りこぼしを隠さない
+    r = run(FINAL, U(2027, 1, 5, 0, 30), "2026-12-30", "2026-12-16", tff_asof="2026-12-28",
+            strays=[("usdjpy", "2027-01-04", "tff")])
+    assert r["degraded"] == 1 and "取りこぼしの疑い（TFF）" in r["out"], r["out"]
+    # Legacy の保存済みCSVに紛れた月曜・木曜の行も同じ（健康チェックは取り込み対象外の行を数えない）
+    for stray in ("2027-01-04", "2026-12-31"):
+        r = run(FINAL, U(2027, 1, 5, 0, 30), "2026-12-28", "2026-12-16", strays=[(s["slug"], stray, "legacy") for s in SYMBOLS])
+        assert r["degraded"] == 1 and "取りこぼしの疑い（Legacy）" in r["out"], (stray, r["out"])
+    # フィード: 紛れ込んだ月曜・火曜・木曜の行は latest / prev / coverage / TFF に使われない
+    r = run(SAT, U(2026, 12, 19, 0, 30), "2026-12-16", "2026-12-16", include_file_row=True,
+            strays=[("usdjpy", d, fam) for d in ("2026-12-14", "2026-12-17", "2026-12-22") for fam in ("legacy", "tff")])
+    u = r["feed"]["symbols"]["usdjpy"]
+    assert r["unchanged"] and u["latest"]["date"] == "2026-12-16" and u["prev"]["date"] == "2026-12-09", (u["latest"], u["prev"])
+    assert u["tff"]["latest"]["date"] == "2026-12-16" and u["tff"]["prev"]["date"] == "2026-12-09", u["tff"]["prev"]
+    assert u["tff"]["change_1w"] is not None and u["change_1w"] is not None and u["coverage"]["last_date"] == "2026-12-16"
+
+    # --- 14日基準の境界（UTC の日付で数える）。予定表の範囲外（固定版の末尾 2027-12-29 より後）で、公式ファイルは新しい月曜時点
+    #     （取り込まない）にして、系列ごとの判定だけが効くようにする ---
+    r = run("", U(2028, 3, 1, 16, 0), "2028-02-28", "2028-02-16")             # 14日前（JSTでは 3/2 でも UTC では 3/1）→ 赤くしない
+    assert r["degraded"] == 0 and r["unchanged"], r["log"]
+    r = run("", U(2028, 3, 2, 0, 30), "2028-02-28", "2028-02-16")             # 15日前 → 赤
+    assert r["degraded"] == 1 and "15日前" in r["out"], r["out"]
+    # 公式ファイル自体の古さ: 14日前は OK・15日前は赤（予定表の範囲内。UTC 16:00 は JST では翌日）
+    r = run("", U(2027, 1, 20, 16, 0), "2027-01-06", "2027-01-06", include_file_row=True)
+    assert r["degraded"] == 0, r["log"]
+    r = run("", U(2027, 1, 21, 16, 0), "2027-01-06", "2027-01-06", include_file_row=True)
+    assert r["degraded"] == 1 and "Legacyの最新データが15日前" in r["out"], r["out"]
+
+    # --- 予定表そのものの注意が main() を通って出る（赤くしない）---
+    r = run(SAT, U(2027, 12, 4, 5, 0), "2027-12-01", "2027-11-24")           # 末尾（12/29）まで残り60日未満
+    assert r["degraded"] == 0 and "残り60日未満" in r["log"] and "::warning" in r["log"], r["log"]
+    r = run(SAT, U(2027, 10, 30, 5, 0), "2027-10-27", "2027-10-20")          # 残り60日以上 → 注意なし
+    assert r["degraded"] == 0 and "残り60日" not in r["log"] and "::warning" not in r["log"], r["log"]
+    import release_schedule as rs
+    saved_tbl = (rs.RELEASES, rs.PARSE_PROBLEMS)
+    try:
+        rs.RELEASES, rs.PARSE_PROBLEMS = rs._parse_schedule_ex(SCHEDULE_SNAPSHOT + "2028-01  06 07x 7\n")
+        r = run(SAT, U(2026, 12, 19, 0, 30), "2026-12-16", "2026-12-16", include_file_row=True)
+        assert r["rc"] == 0 and r["degraded"] == 0, r["log"]                  # 表の書き間違いで run は赤くならない
+        assert "想定した型" in r["log"] and "読めないため飛ばしました" in r["log"] and "::warning" in r["log"], r["log"]
+    finally:
+        rs.RELEASES, rs.PARSE_PROBLEMS = saved_tbl
+
+    # --- 日付として読めない締め日（2026-12-32）でも落ちない。取り込まず警告（run は成功）---
+    r = run("", U(2027, 1, 4, 23, 7), "2026-12-30", "2026-12-16", tff_asof="2026-12-32")   # TFF だけ壊れている
+    assert r["rc"] == 0 and r["degraded"] == 0, r["log"]
+    assert r["feed"]["symbols"]["usdjpy"]["latest"]["date"] == "2026-12-30", "壊れたTFFのせいでLegacyが取り込まれなかった"
+    assert "（?曜）" in r["log"] and "日付として解釈できない" in r["log"] and "::warning" in r["log"], r["log"]
+    r = run("", U(2027, 1, 4, 23, 7), "2027-02-30", "2026-12-16")                       # Legacy 全行が壊れている
+    assert r["rc"] == 0 and r["unchanged"] and "読める締め日がありません" in r["log"], r["log"]
+    r = run("", U(2027, 1, 4, 23, 7), "2026-12-30", "2026-12-16", mixed={"eurusd": "2026-13-01"})   # 1行だけ壊れている
+    assert r["rc"] == 0 and r["feed"]["symbols"]["audusd"]["latest"]["date"] == "2026-12-30", r["log"]
+
+    # --- 取り込まなかった理由の記録（ログ・注釈）: TFF だけ月曜／両方月曜／ファイル全体を見送ったときの文言 ---
+    r = run(SAT, U(2026, 12, 26, 0, 30), "2026-12-16", "2026-12-09", tff_asof="2026-12-21")
+    assert "[intake/tff] 2026-12-21" in r["log"] and "[intake/legacy]" not in r["log"], r["log"]
+    r = run(SAT, U(2026, 12, 26, 0, 30), "2026-12-21", "2026-12-16")
+    assert "[intake/tff] 2026-12-21" in r["log"] and "[intake/legacy] 2026-12-21" in r["log"], r["log"]
+    assert "not present" not in r["log"], "ファイル全体を見送ったのに「今週のファイルに無い」と出ている"
+    assert any(l.startswith("::notice") and "legacy・tff" in l for l in r["log"].splitlines()), r["log"]
+    # 保存済みのCSVに紛れた月曜の行は「取り込み前の最新」にも数えない（数えると「一部の行は取り込んだ」と誤記する）
+    r = run(SAT, U(2026, 12, 26, 0, 30), "2026-12-21", "2026-12-16", strays=[(s["slug"], "2026-12-21", "legacy") for s in SYMBOLS])
+    assert "のまま据え置き" in r["log"] and "一部の行" not in r["log"], r["log"]
+    # 公表済みなのに未取得のとき、「次の公表予定」ではなく未取得を書く（1/4* の公表後・ファイルが月曜時点のまま）
+    r = run("", U(2027, 1, 4, 21, 7), "2026-12-28", "2026-12-16")
+    assert "公表済みのはずの水曜時点の分（締め日 2026-12-30）が未取得" in r["log"], r["log"]
+    assert "次の水曜時点の分の公表予定" not in r["log"], r["log"]
+
+    # --- TFF の CSV が1本も無い（バックフィル前）でも落ちない。取りこぼしの判定行の出方 ---
+    r = run(FINAL, U(2026, 12, 22, 0, 30), "2026-12-16", "2026-12-09", no_tff=True, tff_asof="2026-12-14")
+    assert r["rc"] == 0 and r["degraded"] == 1 and "CSVが存在しない系列" in r["out"] and "(tff)" in r["out"], r["log"]
+    assert "Traceback" not in r["log"]
+    for cron, now, n_lines in [(SAT, U(2026, 12, 19, 0, 30), 1), ("", U(2026, 12, 19, 5, 0), 1), (FINAL, U(2026, 12, 22, 0, 30), 2)]:
+        r = run(cron, now, "2026-12-16", "2026-12-16", include_file_row=True)
+        got = sum(1 for l in r["log"].splitlines() if l.startswith("  missed check"))
+        assert got == n_lines, (cron, got, r["log"])
+        assert ("[n/a]" in r["log"]) == (cron != FINAL) and ("[ok]" in r["log"]) == (cron == FINAL), (cron, r["log"])
 
     # 未登録のcronは警告だけ・赤にしない
     r = run("1 2 3 4 5", U(2026, 12, 22, 0, 30), "2026-12-16", "2026-12-16", include_file_row=True)
