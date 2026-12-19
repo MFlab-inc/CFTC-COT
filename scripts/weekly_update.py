@@ -16,7 +16,8 @@
 実行タイミング（workflow 側。時刻は UTC・括弧内は JST）:
   金曜公表（水曜時点の分）は 米国時間 金曜 15:30 ET（= JST 土曜 4:30/5:30）。米国の祝日がある週は
   月曜 15:30 ET（= JST 火曜 4:30/5:30）に繰り下がる（公表予定表の * 印。2027年は 1/4・6/21・11/15・
-  11/29・12/27）。金曜が祝日の週は、その週の「水曜時点の分」が予定表に無いこともある。
+  11/29・12/27。金曜が祝日の週も木曜が祝日の週もある）。繰り下げ先も無い週は 2026-12-25 の週だけで、
+  その週の「水曜時点の分」（締め日 12/23）は予定表に無い。
   cron は次の4本（週1回の時代から変えていない）:
     土 00:30（JST 土 9:30） … 通常週の本命
     月 21:37（JST 火 6:37） … 金曜公表が月曜に繰り下がった週の1回目（冬時間の公表の約1時間後）
@@ -24,16 +25,16 @@
     火 00:30（JST 火 9:30） … 同・最後の回収
   ファイル内の締め日で判定する冪等設計なので何度動かしても安全
   （繰り下がりの無い週に増えた回が動いても「変更なし」で終わる）。
-  ★ GitHub の予約実行は予定時刻どおりには始まらない。2026-07〜11月の実測（36回）で
-    1.4〜9.8時間遅れ、近年は悪化している（docs/SPEC.md §11-4）。cron の時刻は
+  ★ GitHub の予約実行は予定時刻どおりには始まらない。2026-07〜12月の実測で 1.4〜19.3時間遅れ
+    （新しい月曜の枠も 9.0〜18.1時間）、近年は悪化している（docs/SPEC.md §11-4）。cron の時刻は
     「その時刻に動く」保証ではない。実際の遅れは health の trigger 行に出る。
 
 鮮度の判定（health）:
   基準は「公表予定表（scripts/release_schedule.py。CFTC公式を転記）で、いま保存済みのはずの
   『水曜時点の分』の最新の締め日」。実行日(UTC)や火曜・水曜の決め打ちではない。
   - 共通: 保存済みの各系列について、公表済みのはずの水曜時点の分で未取得のものを数え、
-    STALE_AFTER_DAYS（14日）÷7 = **2回分以上**取りこぼしていれば degraded。金曜が祝日で公表予定が無い週は
-    数えない（例: 12/16 の次が 12/30 でも、12/25・1/1 の週は赤くしない。旧基準の「実行日 − 14日超」
+    STALE_AFTER_DAYS（14日）÷7 = **2回分以上**取りこぼしていれば degraded。公表予定が無い週は
+    数えない（例: 12/16 の次が 12/30 でも、12/25 の週は赤くしない。旧基準の「実行日 − 14日超」
     なら赤くなっていた）。LegacyもTFFも同じ。
   - 火曜系の回（月 21:37 / 月 23:07 / 火 00:30）だけ、さらに「公表済みのはずの水曜時点の分を
     取れているか」を見る（Legacy・TFF それぞれ）。保存済みの最新が、予定表の最新の締め日より古ければ
@@ -87,6 +88,22 @@ RUN_KINDS = {
     "7 23 * * 1": "tue_early",   # JST 火 8:07  同・予備
     "30 0 * * 2": "tue_final",   # JST 火 9:30  同・最後の回収
 }
+
+
+def _weekday(iso):
+    """締め日（YYYY-MM-DD）の曜日（日本語1字）。日付として読めなければ "?"（壊れた日付で落とさない）。"""
+    try:
+        return WEEKDAY_JA[date.fromisoformat(iso).weekday()]
+    except (ValueError, TypeError):
+        return "?"
+
+
+def _is_date(iso):
+    try:
+        date.fromisoformat(iso)
+        return True
+    except (ValueError, TypeError):
+        return False
 
 
 def classify_run(schedule):
@@ -198,9 +215,11 @@ def main(now_utc=None, env=None):
         _emit(["Legacy週次ファイルから対象銘柄が1件も取れませんでした（パーサ異常の疑い）"], env=env)
         return 1
 
-    report_date = max(r["date"] for r in all_recs)
+    # ファイルの締め日。日付として読めない行（例: 2026-12-32）は取り込まず警告するだけで、ここでは数えない
+    readable = [r["date"] for r in all_recs if _is_date(r["date"])]
+    report_date = max(readable) if readable else None
     print("weekly file as-of date: %s (%s曜) / matched rows: %d"
-          % (report_date, WEEKDAY_JA[date.fromisoformat(report_date).weekday()], len(all_recs)))
+          % (report_date, _weekday(report_date), len(all_recs)))
 
     problems = []
     warnings = []
@@ -303,10 +322,13 @@ def main(now_utc=None, env=None):
         limit_days ÷ 7（切り上げ）回以上かで見る。金曜が祝日で公表予定が無い週は本数に入らない。
         範囲外では従来どおり 実行日 − 締め日 が limit_days を超えるか。"""
         n = missed_wed_releases(latest_iso, now_utc)
+        age = _age(latest_iso)
         if n is not None:
             allowed = math.ceil(limit_days / 7.0)
-            return n >= allowed, "未取得の公表%d回（%d回以上で異常・許容%d日）" % (n, allowed, limit_days)
-        age = _age(latest_iso)
+            # 許容日数を伸ばしてある薄い銘柄（eurjpy: 550日）は、予定表の本数（表の期間の本数が上限）では
+            # 届かない長さなので、従来の「実行日 − 締め日」も併用する。標準の14日は祝日の週で誤って赤くなるため併用しない。
+            too_old = limit_days > STALE_AFTER_DAYS and age > limit_days
+            return (n >= allowed or too_old), "未取得の公表%d回（%d回以上で異常）・%d日前（許容%d日）" % (n, allowed, age, limit_days)
         return age > limit_days, "%d日前（許容%d日）" % (age, limit_days)
 
     print("\n=== health ===")
@@ -321,12 +343,14 @@ def main(now_utc=None, env=None):
     for sp in schedule_problems():
         print("  schedule table : %s" % sp)
         warnings.append(sp)
-    age = _age(report_date)
-    print("  legacy as-of   : %s (%s曜・%d days old)" % (
-        report_date, WEEKDAY_JA[date.fromisoformat(report_date).weekday()], age))
-    if age > STALE_AFTER_DAYS:
-        problems.append("Legacyの最新データが%d日前です（%s）。CDNキャッシュ滞留か公表停止の疑い"
-                        % (age, report_date))
+    if report_date is None:
+        print("  legacy as-of   : 読める締め日がありません（上の警告を参照）")
+    else:
+        age = _age(report_date)
+        print("  legacy as-of   : %s (%s曜・%d days old)" % (report_date, _weekday(report_date), age))
+        if age > STALE_AFTER_DAYS:
+            problems.append("Legacyの最新データが%d日前です（%s）。CDNキャッシュ滞留か公表停止の疑い"
+                            % (age, report_date))
     if missing_legacy:
         print("  legacy absent  : %s（今週のみなら正常。鮮度で判定する）" % missing_legacy)
     if missing_tff:
@@ -378,7 +402,7 @@ def main(now_utc=None, env=None):
         nxt = next_wed_release(now_utc)
         for d, e in sorted(skipped_seen.items()):
             line = "締め日 %s（%s曜）の行は取り込みませんでした（%s）。%s" % (
-                d, WEEKDAY_JA[date.fromisoformat(d).weekday()], "・".join(e["labels"]), e["reason"])
+                d, _weekday(d), "・".join(e["labels"]), e["reason"])
             if e["verdict"] == SKIP_UNCERTAIN:
                 if due:
                     line += "。公表予定表の直近の公表は %s" % fmt_release(due)
@@ -393,13 +417,17 @@ def main(now_utc=None, env=None):
         else:
             carried = ("この実行で一部の行（最新 %s）は取り込んだ。上記の締め日の行だけ取り込んでいない"
                        % latest_stored)
-        if nxt:
+        if exp and latest_stored and date.fromisoformat(latest_stored) < exp[0]:
+            # 公表済みのはずの水曜時点の分がまだ取れていない（次の公表を待つ話ではなく、取りこぼしの疑い）
+            carried += ("。ただし公表予定表では %s に公表済みのはずの水曜時点の分（締め日 %s）が未取得"
+                        % (fmt_release(exp[1]), exp[0]))
+        elif nxt:
             carried += "。次の水曜時点の分の公表予定: %s（締め日 %s）" % (fmt_release(nxt), wed_asof_of(nxt))
         notices.append(carried)
         print("  intake         : 取り込まなかった締め日 %s" % sorted(skipped_seen))
         print("  carried over   : %s" % carried)
     else:
-        print("  intake         : 取り込み対象のファイル（締め日 %s）" % report_date)
+        print("  intake         : 取り込み対象のファイル（締め日 %s）" % (report_date or "なし"))
 
     # --- 火曜系の回: 公表済みのはずの水曜時点の分を取れているか ---
     # 14日基準だけだと、金曜公表を1回取りこぼしても（遅れ7日）14日に届かず気づけない。
