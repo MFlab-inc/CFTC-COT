@@ -82,14 +82,14 @@ def _parse_schedule_ex(text):
             ym, *days = line.split()
             year, month = (int(x) for x in ym.split("-"))
             date(year, month, 1)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):   # OverflowError = 数がつながった等の大きすぎる数
             problems.append("公表予定表の%d行目「%s」は「YYYY-MM  日 日* …」の形で読めないため飛ばしました" % (no, raw.strip()))
             continue
         for tok in days:
             try:
                 delayed = tok.endswith("*")
                 d = date(year, month, int(tok.rstrip("*")))
-            except ValueError:
+            except (ValueError, OverflowError):
                 problems.append("公表予定表の%d行目の「%s」は%d年%d月の日付として読めないため飛ばしました" % (no, tok, year, month))
                 continue
             if d in found:

@@ -58,6 +58,7 @@ def main():
     test_min_samples_for_bias()
     test_weekly_move()
     test_weekly_schedule_kinds()
+    test_frozen_schedule_hides_live_table_typos()
     test_release_schedule_table()
     test_wednesday_only_intake_rules()
     test_coverage_contiguous_uses_release_schedule()
@@ -652,14 +653,31 @@ def on_frozen_schedule(fn):
     @functools.wraps(fn)
     def wrapper(*a, **k):
         import release_schedule as rs
-        saved = (rs.RELEASES, rs.FIRST_RELEASE, rs.LAST_RELEASE)
-        rs.RELEASES = rs._parse_schedule(SCHEDULE_SNAPSHOT)
+        saved = (rs.RELEASES, rs.FIRST_RELEASE, rs.LAST_RELEASE, rs.PARSE_PROBLEMS)
+        rs.RELEASES, rs.PARSE_PROBLEMS = rs._parse_schedule_ex(SCHEDULE_SNAPSHOT)
         rs.FIRST_RELEASE, rs.LAST_RELEASE = rs.RELEASES[0].date, rs.RELEASES[-1].date
         try:
             return fn(*a, **k)
         finally:
-            rs.RELEASES, rs.FIRST_RELEASE, rs.LAST_RELEASE = saved
+            rs.RELEASES, rs.FIRST_RELEASE, rs.LAST_RELEASE, rs.PARSE_PROBLEMS = saved
     return wrapper
+
+
+def test_frozen_schedule_hides_live_table_typos():
+    """本体の表の打ち間違いがテストに漏れると、weekly.yml の最初のテストで落ちて週次更新ごと止まる。
+    固定版で動かすあいだは、本体の表の「読めなかった箇所」も見えないこと（終わったら元に戻すこと）。"""
+    import release_schedule as rs
+
+    def inside():
+        assert rs.schedule_problems() == [], rs.schedule_problems()
+
+    saved = rs.PARSE_PROBLEMS
+    try:
+        rs.PARSE_PROBLEMS = typo = ["本体の表の打ち間違い"]
+        on_frozen_schedule(inside)()
+        assert rs.PARSE_PROBLEMS is typo
+    finally:
+        rs.PARSE_PROBLEMS = saved
 
 
 @on_frozen_schedule
@@ -804,6 +822,10 @@ garbage line
     assert any("O7" in x for x in probs) and any("30" in x for x in probs) and any("2028-13" in x for x in probs)
     assert any("garbage line" in x for x in probs) and any("重複" in x for x in probs), probs
     assert rs._parse_schedule_ex("") == ([], []) and rs._parse_schedule_ex("\n  \n# だけ\n") == ([], [])
+    # 区切りの空白が抜けて数がつながる等の大きすぎる数（ValueError ではなく OverflowError）でも落ちずに飛ばす
+    huge, hp = rs._parse_schedule_ex("2028-01  2224272931 05\n99999999999999999999-01  07\n2028-99999999999999999999  07\n")
+    assert [rs.fmt_release(r) for r in huge] == ["2028-01-05(水)"], huge
+    assert len(hp) == 3 and "2224272931" in hp[0] and "99999999999999999999-01" in hp[1], hp
     assert rs._parse_schedule("2028-01  12 05 03*")[0].date.isoformat() == "2028-01-03"            # 並びが逆でも日付順
     assert rs._parse_schedule("2028-01  06*")[0].series == "mon"                                    # 木曜に繰り下がった水曜公表
     saved = (rs.RELEASES, rs.PARSE_PROBLEMS)
